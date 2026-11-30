@@ -1,5 +1,11 @@
 import type { ComponentRenderer } from "../index";
 
+export interface AiConfig {
+  provider?: 'openai' | 'anthropic' | 'gemini' | 'ollama';
+  model?: string;
+  outDir?: string;
+}
+
 export interface ManodxConfig {
   title: string;
   description: string;
@@ -7,6 +13,7 @@ export interface ManodxConfig {
   contentMarker: string;
   indexFile: string;
   components: Record<string, ComponentRenderer>;
+  ai?: AiConfig;
 }
 
 export const defaultConfig: ManodxConfig = {
