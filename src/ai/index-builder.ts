@@ -5,15 +5,106 @@ import { FrontMatterParser } from '../core/frontmatter';
 import { MarkdownParser } from '../core/parser';
 import { FileRouter } from '../router/file-router';
 import { DocumentRegistry } from '../content/registry';
-import type { KnowledgeIndex, IndexedDocument, SemanticChunk } from './types';
+import type { KnowledgeIndex, IndexedDocument, SemanticChunk, SectionSummary } from './types';
 import { chunkDocument, type ChunkOptions } from './chunk';
 import { extractMetadata } from './metadata';
 import { defaultConfig } from '../config/types';
+import type { KnowledgeProvider } from './provider';
 
 export interface BuildIndexOptions {
   dir?: string;
   outDir?: string;
   chunkOptions?: ChunkOptions;
+  provider?: KnowledgeProvider;
+}
+
+const EMBED_BATCH_SIZE = 64;
+
+async function computeEmbeddings(
+  chunks: Array<SemanticChunk & { embedding?: number[] }>,
+  provider: KnowledgeProvider
+): Promise<void> {
+  if (!provider.embed) {
+    console.log(`[manodx] Provider ${provider.id} does not support embeddings`);
+    return;
+  }
+
+  console.log(`[manodx] Computing embeddings for ${chunks.length} chunks...`);
+
+  for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
+    const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
+    const texts = batch.map((c) => c.text);
+
+    const embeddings = await provider.embed(texts);
+
+    if (embeddings.length !== batch.length) {
+      throw new Error(
+        `Embedding count mismatch: expected ${batch.length}, got ${embeddings.length}`
+      );
+    }
+
+    for (let j = 0; j < batch.length; j++) {
+      batch[j].embedding = embeddings[j];
+    }
+
+    console.log(`[manodx] Embedded ${Math.min(i + EMBED_BATCH_SIZE, chunks.length)}/${chunks.length} chunks`);
+  }
+}
+
+function extractSectionSummaries(
+  chunks: SemanticChunk[],
+  file: string
+): SectionSummary[] {
+  const fileChunks = chunks
+    .filter((c) => c.file === file)
+    .sort((a, b) => a.position.startLine - b.position.startLine);
+
+  const sectionMap = new Map<string, SemanticChunk[]>();
+
+  for (const chunk of fileChunks) {
+    const key = chunk.headingPath.join(' > ');
+    if (!sectionMap.has(key)) {
+      sectionMap.set(key, []);
+    }
+    sectionMap.get(key)!.push(chunk);
+  }
+
+  const summaries: SectionSummary[] = [];
+
+  for (const [, sectionChunks] of sectionMap) {
+    if (sectionChunks.length === 0) continue;
+
+    const first = sectionChunks[0];
+    const last = sectionChunks[sectionChunks.length - 1];
+    const text = sectionChunks.map((c) => c.text).join('\n\n');
+    const summary = extractFirstParagraph(text);
+
+    summaries.push({
+      headingPath: first.headingPath,
+      summary,
+      position: {
+        startLine: first.position.startLine,
+        endLine: last.position.endLine,
+      },
+    });
+  }
+
+  return summaries;
+}
+
+function extractFirstParagraph(text: string): string {
+  const lines = text.split('\n');
+  const paragraphLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('```')) break;
+    if (trimmed === '' && paragraphLines.length > 0) break;
+    if (trimmed) paragraphLines.push(trimmed);
+  }
+
+  return paragraphLines.join(' ') || 'No summary available.';
 }
 
 export async function buildIndex(options: BuildIndexOptions = {}): Promise<KnowledgeIndex> {
@@ -40,16 +131,24 @@ export async function buildIndex(options: BuildIndexOptions = {}): Promise<Knowl
 
   for (const doc of documents) {
     const metadata = extractMetadata(doc);
+    const chunks = chunkDocument(doc, options.chunkOptions);
+
+    for (const chunk of chunks) {
+      allChunks.push({ ...chunk });
+    }
+
+    const sectionSummaries = extractSectionSummaries(chunks, doc.file);
+
     indexedDocs.push({
       file: doc.file,
       route: doc.route,
       metadata,
+      sectionSummaries,
     });
+  }
 
-    const chunks = chunkDocument(doc, options.chunkOptions);
-    for (const chunk of chunks) {
-      allChunks.push({ ...chunk });
-    }
+  if (options.provider) {
+    await computeEmbeddings(allChunks, options.provider);
   }
 
   const index: KnowledgeIndex = {
