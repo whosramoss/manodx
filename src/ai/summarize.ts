@@ -1,10 +1,11 @@
 import fs from 'fs';
 import { FrontMatterParser } from '../core/frontmatter';
-import type { InlineNode } from '../core/ast';
+import type { InlineNode, BlockNode } from '../core/ast';
 import { MarkdownParser } from '../core/parser';
 import { normalizeMarkdown } from './normalize';
 import type { KnowledgeProvider, ProviderId } from './provider';
 import { OpenAIProvider, AnthropicProvider, GeminiProvider, OllamaProvider } from './provider';
+import type { SectionSummary, SourcePosition } from './types';
 
 export function createProvider(id: ProviderId, model?: string): KnowledgeProvider {
   switch (id) {
@@ -29,6 +30,11 @@ const SUMMARIZE_PROMPT = `You are a technical documentation assistant. Summarize
 Be concise but comprehensive. Write in the same language as the document.
 
 Document:
+`;
+
+const SECTION_SUMMARIZE_PROMPT = `You are a technical documentation assistant. Summarize the following section in one paragraph. Be concise. Write in the same language as the content.
+
+Section:
 `;
 
 export async function* summarize(
@@ -66,6 +72,144 @@ export async function* summarizeMany(
     
     yield { file: filePath, summary };
   }
+}
+
+interface Section {
+  headingPath: string[];
+  content: string;
+  position: SourcePosition;
+}
+
+function extractSections(markdown: string): Section[] {
+  const parser = new MarkdownParser();
+  const ast = parser.parse(markdown);
+
+  const sections: Section[] = [];
+  const headingPath: string[] = [];
+  let currentContent = '';
+  let currentStartLine = 1;
+  let currentEndLine = 1;
+
+  const flushSection = () => {
+    if (currentContent.trim() && headingPath.length > 0) {
+      sections.push({
+        headingPath: [...headingPath],
+        content: currentContent.trim(),
+        position: { startLine: currentStartLine, endLine: currentEndLine },
+      });
+    }
+    currentContent = '';
+  };
+
+  for (const node of ast.children) {
+    const pos = (node as BlockNode & { position?: SourcePosition }).position;
+
+    if (node.type === 'heading') {
+      flushSection();
+
+      while (headingPath.length >= node.depth) {
+        headingPath.pop();
+      }
+      headingPath.push(renderInlineToText(node.children));
+
+      currentStartLine = pos?.startLine ?? currentEndLine;
+      currentEndLine = pos?.endLine ?? currentStartLine;
+      currentContent = '';
+    } else {
+      const blockText = renderBlockToText(node);
+      if (!currentContent && pos) {
+        currentStartLine = pos.startLine;
+      }
+      currentContent += (currentContent ? '\n\n' : '') + blockText;
+      if (pos) {
+        currentEndLine = pos.endLine;
+      }
+    }
+  }
+
+  flushSection();
+
+  return sections;
+}
+
+function renderBlockToText(node: BlockNode): string {
+  if (node.type === 'paragraph') {
+    return renderInlineToText(node.children);
+  }
+  if (node.type === 'code') {
+    return '```' + (node.lang ?? '') + '\n' + node.value + '\n```';
+  }
+  if (node.type === 'blockquote') {
+    return node.children.map(renderBlockToText).join('\n');
+  }
+  if (node.type === 'list') {
+    return node.items.map((item, i) => {
+      const marker = node.ordered ? `${i + 1}.` : '-';
+      const content = item.children.map(renderBlockToText).join('\n');
+      return `${marker} ${content}`;
+    }).join('\n');
+  }
+  if (node.type === 'table') {
+    return '[table]';
+  }
+  if (node.type === 'component') {
+    return `[${node.name}]`;
+  }
+  if (node.type === 'thematicBreak') {
+    return '---';
+  }
+  return '';
+}
+
+export async function summarizeSections(
+  filePath: string,
+  provider?: KnowledgeProvider
+): Promise<SectionSummary[]> {
+  const content = fs.readFileSync(filePath, 'utf-8');
+
+  const frontMatter = new FrontMatterParser();
+  const { content: markdown } = frontMatter.parse(content);
+
+  const sections = extractSections(markdown);
+  const summaries: SectionSummary[] = [];
+
+  for (const section of sections) {
+    let summary: string;
+
+    if (!provider) {
+      summary = extractFirstParagraph(section.content);
+    } else {
+      const prompt = SECTION_SUMMARIZE_PROMPT + section.content;
+      let result = '';
+      for await (const token of provider.complete(prompt)) {
+        result += token;
+      }
+      summary = result.trim();
+    }
+
+    summaries.push({
+      headingPath: section.headingPath,
+      summary,
+      position: section.position,
+    });
+  }
+
+  return summaries;
+}
+
+function extractFirstParagraph(text: string): string {
+  const lines = text.split('\n');
+  const paragraphLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('```')) break;
+    if (trimmed === '' && paragraphLines.length > 0) break;
+    if (trimmed) paragraphLines.push(trimmed);
+  }
+
+  return paragraphLines.join(' ') || 'No summary available.';
 }
 
 function extractLocalSummary(markdown: string): string {
