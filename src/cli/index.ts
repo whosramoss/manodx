@@ -4,6 +4,8 @@ import { startDevServer } from '../server/dev-server';
 import { build } from '../build/static-builder';
 import { startPreviewServer } from '../server/preview-server';
 import { init } from './init';
+import { runAiCommand } from './ai';
+import { loadProjectConfig } from '../config/load-config';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -15,6 +17,10 @@ const { positionals, values } = parseArgs({
     outDir: {
       type: 'string',
       short: 'o',
+    },
+    format: {
+      type: 'string',
+      short: 'f',
     },
     help: {
       type: 'boolean',
@@ -38,10 +44,12 @@ Commands:
   dev           Start development server with hot reload
   build         Build static site for production
   preview       Preview the production build locally
+  ai <cmd>      AI knowledge pipeline (index, summarize, export, query)
 
 Options:
   -p, --port <port>    Port for dev/preview server (default: 4554/4173)
   -o, --outDir <dir>   Output directory for build (default: dist)
+  -f, --format <fmt>   Export format for ai export (rag, llms, agent, markdown, summary)
   -h, --help           Show this help message
 
 Examples:
@@ -49,7 +57,8 @@ Examples:
   manodx dev
   manodx build
   manodx preview
-  manodx dev --port 8080
+  manodx ai index ./docs
+  manodx ai query "How does authentication work?"
 `);
 }
 
@@ -88,6 +97,16 @@ async function main(): Promise<void> {
       const port = values.port ? parseInt(values.port, 10) : 4173;
       const distDir = path.join(root, values.outDir ?? 'dist');
       startPreviewServer({ distDir, port });
+      break;
+    }
+
+    case 'ai': {
+      const aiArgs = positionals.slice(1);
+      if (values.format) {
+        aiArgs.push('--format', values.format);
+      }
+      const config = await loadProjectConfig(root);
+      await runAiCommand(aiArgs, { root, config });
       break;
     }
 

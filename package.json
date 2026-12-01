@@ -1,7 +1,7 @@
 {
   "name": "manodx",
-  "version": "1.0.2",
-  "description": "Websites rendered by the manodx framework",
+  "version": "2.0.0",
+  "description": "Markdown website framework and AI knowledge source",
   "type": "module",
   "license": "MIT",
   "author": "Gabriel Ramos",
@@ -10,7 +10,12 @@
     "mdx",
     "static-site",
     "ssg",
-    "framework"
+    "framework",
+    "ai",
+    "llm",
+    "rag",
+    "semantic-search",
+    "knowledge"
   ],
   "homepage": "https://manodx.whosramoss.com",
   "repository": {
@@ -29,6 +34,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./ai": {
+      "types": "./dist/ai/index.d.ts",
+      "default": "./dist/ai/index.js"
     }
   },
   "files": [

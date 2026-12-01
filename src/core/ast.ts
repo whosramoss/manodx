@@ -1,5 +1,10 @@
 export type TableAlign = 'left' | 'center' | 'right' | null;
 
+export interface SourcePosition {
+  startLine: number;
+  endLine: number;
+}
+
 export type InlineNode =
   | { type: 'text'; value: string }
   | { type: 'strong'; children: InlineNode[] }
@@ -9,23 +14,25 @@ export type InlineNode =
   | { type: 'image'; url: string; alt: string };
 
 export type BlockNode =
-  | { type: 'heading'; depth: number; children: InlineNode[] }
-  | { type: 'paragraph'; children: InlineNode[] }
-  | { type: 'list'; ordered: boolean; start: number; items: ListItem[] }
+  | { type: 'heading'; depth: number; children: InlineNode[]; position?: SourcePosition }
+  | { type: 'paragraph'; children: InlineNode[]; position?: SourcePosition }
+  | { type: 'list'; ordered: boolean; start: number; items: ListItem[]; position?: SourcePosition }
   | {
       type: 'table';
       align: TableAlign[];
       header: InlineNode[][];
       rows: InlineNode[][][];
+      position?: SourcePosition;
     }
-  | { type: 'code'; lang: string | null; value: string }
-  | { type: 'blockquote'; children: BlockNode[] }
-  | { type: 'thematicBreak' }
+  | { type: 'code'; lang: string | null; value: string; position?: SourcePosition }
+  | { type: 'blockquote'; children: BlockNode[]; position?: SourcePosition }
+  | { type: 'thematicBreak'; position?: SourcePosition }
   | {
       type: 'component';
       name: string;
       props: Record<string, string>;
       children: BlockNode[];
+      position?: SourcePosition;
     };
 
 export interface ListItem {
