@@ -4,6 +4,10 @@ export type {
   DocumentMetadata,
   IndexedDocument,
   KnowledgeIndex,
+  SectionSummary,
+  EvalCase,
+  EvalCaseResult,
+  EvalReport,
 } from './types';
 
 export { normalizeMarkdown } from './normalize';
@@ -28,14 +32,17 @@ export {
   OllamaProvider,
 } from './provider';
 
-export { createProvider, summarize, summarizeMany } from './summarize';
+export { createProvider, summarize, summarizeMany, summarizeSections } from './summarize';
 
 export type { ExportFormat, ExportOptions } from './export';
 export { exportIndex } from './export';
 
-export type { SearchResult, SearchOptions } from './search';
+export type { SearchResult, SearchOptions, VectorSearchOptions, HybridSearchOptions } from './search';
 export {
   search,
+  vectorSearch,
+  hybridSearch,
+  hasEmbeddings,
   findRelated,
   getChunksByDocument,
   getChunksByRoute,
@@ -43,3 +50,5 @@ export {
 
 export type { QueryResult, QueryOptions } from './query';
 export { query, queryStream, queryWithHistory } from './query';
+
+export { evaluate, type EvaluateOptions } from './evaluate';

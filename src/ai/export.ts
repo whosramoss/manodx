@@ -41,7 +41,7 @@ function exportRag(index: KnowledgeIndex, outDir: string): string {
   const outputPath = path.join(outDir, 'chunks.jsonl');
   
   const lines = index.chunks.map((chunk) => {
-    const ragChunk = {
+    const ragChunk: Record<string, unknown> = {
       id: chunk.id,
       file: chunk.file,
       route: chunk.route,
@@ -49,6 +49,11 @@ function exportRag(index: KnowledgeIndex, outDir: string): string {
       text: chunk.text,
       lines: `${chunk.position.startLine}-${chunk.position.endLine}`,
     };
+
+    if (chunk.embedding && chunk.embedding.length > 0) {
+      ragChunk.embedding = chunk.embedding;
+    }
+
     return JSON.stringify(ragChunk);
   });
   
@@ -56,6 +61,11 @@ function exportRag(index: KnowledgeIndex, outDir: string): string {
   
   console.log(`  Output: ${outputPath}`);
   console.log(`  Chunks: ${index.chunks.length}`);
+  
+  const withEmbeddings = index.chunks.filter((c) => c.embedding && c.embedding.length > 0).length;
+  if (withEmbeddings > 0) {
+    console.log(`  With embeddings: ${withEmbeddings}`);
+  }
   
   return outputPath;
 }
@@ -189,15 +199,28 @@ function exportMarkdown(index: KnowledgeIndex, outDir: string): string {
 function exportSummary(index: KnowledgeIndex, outDir: string): string {
   const outputPath = path.join(outDir, 'summaries.json');
   
-  const summaries = index.documents.map((doc) => ({
-    route: doc.metadata.route,
-    title: doc.metadata.title,
-    summary: doc.metadata.summary,
-  }));
+  const summaries = index.documents.map((doc) => {
+    const result: Record<string, unknown> = {
+      route: doc.metadata.route,
+      title: doc.metadata.title,
+      summary: doc.metadata.summary,
+    };
+
+    if (doc.sectionSummaries && doc.sectionSummaries.length > 0) {
+      result.sections = doc.sectionSummaries;
+    }
+
+    return result;
+  });
   
   fs.writeFileSync(outputPath, JSON.stringify(summaries, null, 2));
   
   console.log(`  Output: ${outputPath}`);
+  
+  const withSections = index.documents.filter((d) => d.sectionSummaries && d.sectionSummaries.length > 0).length;
+  if (withSections > 0) {
+    console.log(`  With sections: ${withSections}`);
+  }
   
   return outputPath;
 }

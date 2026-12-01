@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import { buildIndex, loadIndex } from '../ai/index-builder';
-import { summarize, createProvider } from '../ai/summarize';
+import { summarize, summarizeSections, createProvider } from '../ai/summarize';
 import { exportIndex, type ExportFormat } from '../ai/export';
 import { query } from '../ai/query';
+import { evaluate } from '../ai/evaluate';
+import type { EvalCase } from '../ai/types';
 import type { ManodxConfig } from '../config/types';
 import { defaultConfig } from '../config/types';
 
@@ -21,6 +23,7 @@ Commands:
   summarize <file>         Generate document summary
   export --format <fmt>    Export index to different formats
   query <question>         Search and answer questions
+  eval <file.json>         Evaluate retrieval against a golden set
 
 Export formats:
   rag       JSONL with one chunk per line
@@ -29,11 +32,16 @@ Export formats:
   markdown  Normalized markdown files
   summary   Extracted summaries
 
+Options:
+  --sections               Summarize each section (for summarize command)
+
 Examples:
   manodx ai index ./docs
   manodx ai summarize ./docs/architecture.md
+  manodx ai summarize ./docs/architecture.md --sections
   manodx ai export --format rag
   manodx ai query "How does authentication work?"
+  manodx ai eval ./eval.json
 `);
 }
 
@@ -49,18 +57,33 @@ function indexFile(config: ManodxConfig): string {
 export async function runAiIndex(dir?: string, options?: AiCommandOptions): Promise<void> {
   const config = options?.config ?? defaultConfig;
   const targetDir = dir ?? config.contentDir;
+  const provider = providerFrom(config);
 
   console.log(`[manodx] Indexing ${targetDir}...`);
 
-  const index = await buildIndex({ dir: targetDir, outDir: config.ai?.outDir ?? '.manodx' });
+  const index = await buildIndex({
+    dir: targetDir,
+    outDir: config.ai?.outDir ?? '.manodx',
+    provider,
+  });
   
   console.log(`[manodx] Index complete!`);
   console.log(`  Documents: ${index.documents.length}`);
   console.log(`  Chunks: ${index.chunks.length}`);
+
+  const withEmbeddings = index.chunks.filter((c) => c.embedding && c.embedding.length > 0).length;
+  if (withEmbeddings > 0) {
+    console.log(`  With embeddings: ${withEmbeddings}`);
+  }
+
   console.log(`  Output: ${indexFile(config)}`);
 }
 
-export async function runAiSummarize(file: string, options?: AiCommandOptions): Promise<void> {
+export async function runAiSummarize(
+  file: string,
+  options?: AiCommandOptions,
+  sections?: boolean
+): Promise<void> {
   if (!fs.existsSync(file)) {
     console.error(`Error: File not found: ${file}`);
     process.exit(1);
@@ -69,13 +92,28 @@ export async function runAiSummarize(file: string, options?: AiCommandOptions): 
   const config = options?.config ?? defaultConfig;
   const provider = providerFrom(config);
   
-  console.log(`[manodx] Summarizing ${file}...`);
-  
-  for await (const chunk of summarize(file, provider)) {
-    process.stdout.write(chunk);
+  if (sections) {
+    console.log(`[manodx] Summarizing sections of ${file}...`);
+    
+    const sectionSummaries = await summarizeSections(file, provider);
+    
+    for (const section of sectionSummaries) {
+      const heading = section.headingPath.join(' > ');
+      console.log(`\n## ${heading}`);
+      console.log(`L${section.position.startLine}–L${section.position.endLine}`);
+      console.log(section.summary);
+    }
+    
+    console.log('');
+  } else {
+    console.log(`[manodx] Summarizing ${file}...`);
+    
+    for await (const chunk of summarize(file, provider)) {
+      process.stdout.write(chunk);
+    }
+    
+    console.log('\n');
   }
-  
-  console.log('\n');
 }
 
 export async function runAiExport(format: ExportFormat, options?: AiCommandOptions): Promise<void> {
@@ -102,13 +140,18 @@ export async function runAiExport(format: ExportFormat, options?: AiCommandOptio
 export async function runAiQuery(question: string, options?: AiCommandOptions): Promise<void> {
   const config = options?.config ?? defaultConfig;
   const indexPath = indexFile(config);
+  const provider = providerFrom(config);
+
   if (!fs.existsSync(indexPath)) {
     console.log('[manodx] Index not found, building...');
-    await buildIndex({ dir: config.contentDir, outDir: config.ai?.outDir ?? '.manodx' });
+    await buildIndex({
+      dir: config.contentDir,
+      outDir: config.ai?.outDir ?? '.manodx',
+      provider,
+    });
   }
 
   const index = await loadIndex(indexPath);
-  const provider = providerFrom(config);
   
   console.log(`[manodx] Searching for: ${question}\n`);
   
@@ -127,6 +170,49 @@ export async function runAiQuery(question: string, options?: AiCommandOptions): 
   }
 }
 
+export async function runAiEval(evalFile: string, options?: AiCommandOptions): Promise<void> {
+  if (!fs.existsSync(evalFile)) {
+    console.error(`Error: File not found: ${evalFile}`);
+    process.exit(1);
+  }
+
+  const config = options?.config ?? defaultConfig;
+  const indexPath = indexFile(config);
+  const outDir = config.ai?.outDir ?? '.manodx';
+
+  if (!fs.existsSync(indexPath)) {
+    console.error(`Error: Index not found at ${indexPath}`);
+    console.log('Run "manodx ai index" first to build the index.');
+    process.exit(1);
+  }
+
+  const index = await loadIndex(indexPath);
+  const provider = providerFrom(config);
+
+  let cases: EvalCase[];
+  try {
+    const content = fs.readFileSync(evalFile, 'utf-8');
+    cases = JSON.parse(content) as EvalCase[];
+  } catch (err) {
+    console.error(`Error: Failed to parse ${evalFile}`);
+    process.exit(1);
+  }
+
+  console.log(`[manodx] Evaluating ${cases.length} cases...`);
+
+  const report = await evaluate(index, cases, provider);
+
+  console.log(`\nResults:`);
+  console.log(`  Cases: ${report.cases}`);
+  console.log(`  Hits: ${report.hits}`);
+  console.log(`  Hit Rate: ${(report.hitRate * 100).toFixed(1)}%`);
+  console.log(`  MRR: ${report.mrr.toFixed(3)}`);
+
+  const outputPath = path.join(outDir, 'eval.json');
+  fs.writeFileSync(outputPath, JSON.stringify(report, null, 2));
+  console.log(`\n  Output: ${outputPath}`);
+}
+
 export async function runAiCommand(args: string[], options: AiCommandOptions): Promise<void> {
   const subcommand = args[0];
   
@@ -143,13 +229,14 @@ export async function runAiCommand(args: string[], options: AiCommandOptions): P
     }
     
     case 'summarize': {
-      const file = args[1];
+      const sectionsFlag = args.includes('--sections');
+      const file = args.find((a) => a !== 'summarize' && a !== '--sections');
       if (!file) {
         console.error('Error: File path is required');
-        console.log('Usage: manodx ai summarize <file>');
+        console.log('Usage: manodx ai summarize <file> [--sections]');
         process.exit(1);
       }
-      await runAiSummarize(file, options);
+      await runAiSummarize(file, options, sectionsFlag);
       break;
     }
     
@@ -173,6 +260,17 @@ export async function runAiCommand(args: string[], options: AiCommandOptions): P
         process.exit(1);
       }
       await runAiQuery(question, options);
+      break;
+    }
+
+    case 'eval': {
+      const evalFile = args[1];
+      if (!evalFile) {
+        console.error('Error: Eval file is required');
+        console.log('Usage: manodx ai eval <file.json>');
+        process.exit(1);
+      }
+      await runAiEval(evalFile, options);
       break;
     }
     
