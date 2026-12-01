@@ -1,6 +1,6 @@
 import type { KnowledgeIndex, SemanticChunk } from './types';
 import type { KnowledgeProvider } from './provider';
-import { search, type SearchOptions } from './search';
+import { search, hybridSearch, hasEmbeddings, type SearchOptions, type SearchResult } from './search';
 
 export interface QueryResult {
   answer: string;
@@ -49,6 +49,31 @@ function buildContext(
   return parts.join('\n');
 }
 
+async function executeSearch(
+  index: KnowledgeIndex,
+  question: string,
+  provider: KnowledgeProvider | undefined,
+  searchOptions: SearchOptions
+): Promise<SearchResult[]> {
+  const canEmbed = provider && typeof provider.embed === 'function';
+  const indexHasEmbeddings = hasEmbeddings(index);
+
+  if (canEmbed && indexHasEmbeddings) {
+    const questionEmbedding = await provider.embed!([question]);
+    if (questionEmbedding.length > 0 && questionEmbedding[0].length > 0) {
+      return hybridSearch(index, question, questionEmbedding[0], {
+        limit: 10,
+        ...searchOptions,
+      });
+    }
+  }
+
+  return search(index, question, {
+    limit: 10,
+    ...searchOptions,
+  });
+}
+
 export async function query(
   index: KnowledgeIndex,
   question: string,
@@ -62,10 +87,7 @@ export async function query(
     ...searchOptions
   } = options;
 
-  const searchResults = search(index, question, {
-    limit: 10,
-    ...searchOptions,
-  });
+  const searchResults = await executeSearch(index, question, provider, searchOptions);
 
   const sources = searchResults.map((r) => r.chunk);
 
@@ -110,10 +132,7 @@ export async function* queryStream(
     ...searchOptions
   } = options;
 
-  const searchResults = search(index, question, {
-    limit: 10,
-    ...searchOptions,
-  });
+  const searchResults = await executeSearch(index, question, provider, searchOptions);
 
   const sources = searchResults.map((r) => r.chunk);
 

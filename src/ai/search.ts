@@ -1,7 +1,7 @@
 import type { KnowledgeIndex, SemanticChunk } from './types';
 
 export interface SearchResult {
-  chunk: SemanticChunk;
+  chunk: SemanticChunk & { embedding?: number[] };
   score: number;
   highlights: string[];
 }
@@ -11,6 +11,17 @@ export interface SearchOptions {
   threshold?: number;
   routePrefix?: string;
   filePattern?: string;
+}
+
+export interface VectorSearchOptions {
+  limit?: number;
+  threshold?: number;
+  routePrefix?: string;
+  filePattern?: string;
+}
+
+export interface HybridSearchOptions extends SearchOptions {
+  alpha?: number;
 }
 
 function tokenize(text: string): string[] {
@@ -94,6 +105,37 @@ function extractHighlights(
   return highlights;
 }
 
+function cosineSimilarity(a: number[], b: number[]): number {
+  if (a.length !== b.length) return 0;
+
+  let dotProduct = 0;
+  let normA = 0;
+  let normB = 0;
+
+  for (let i = 0; i < a.length; i++) {
+    dotProduct += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+
+  const denominator = Math.sqrt(normA) * Math.sqrt(normB);
+  if (denominator === 0) return 0;
+
+  return dotProduct / denominator;
+}
+
+function normalizeScores(scores: number[]): number[] {
+  if (scores.length === 0) return [];
+
+  const min = Math.min(...scores);
+  const max = Math.max(...scores);
+  const range = max - min;
+
+  if (range === 0) return scores.map(() => 0.5);
+
+  return scores.map((s) => (s - min) / range);
+}
+
 export function search(
   index: KnowledgeIndex,
   query: string,
@@ -142,6 +184,120 @@ export function search(
   results.sort((a, b) => b.score - a.score);
 
   return results.slice(0, limit);
+}
+
+export function vectorSearch(
+  index: KnowledgeIndex,
+  vector: number[],
+  options: VectorSearchOptions = {}
+): SearchResult[] {
+  const { limit = 10, threshold = 0.2, routePrefix, filePattern } = options;
+
+  let chunks = index.chunks.filter((c) => c.embedding && c.embedding.length > 0);
+
+  if (routePrefix) {
+    chunks = chunks.filter((c) => c.route.startsWith(routePrefix));
+  }
+
+  if (filePattern) {
+    const pattern = new RegExp(filePattern, 'i');
+    chunks = chunks.filter((c) => pattern.test(c.file));
+  }
+
+  if (chunks.length === 0) {
+    return [];
+  }
+
+  const results: SearchResult[] = [];
+
+  for (const chunk of chunks) {
+    const score = cosineSimilarity(vector, chunk.embedding!);
+
+    if (score >= threshold) {
+      results.push({
+        chunk,
+        score,
+        highlights: [],
+      });
+    }
+  }
+
+  results.sort((a, b) => b.score - a.score);
+
+  return results.slice(0, limit);
+}
+
+export function hybridSearch(
+  index: KnowledgeIndex,
+  queryText: string,
+  vector: number[],
+  options: HybridSearchOptions = {}
+): SearchResult[] {
+  const { limit = 10, threshold = 0.1, alpha = 0.5, routePrefix, filePattern } = options;
+
+  let chunks = index.chunks;
+
+  if (routePrefix) {
+    chunks = chunks.filter((c) => c.route.startsWith(routePrefix));
+  }
+
+  if (filePattern) {
+    const pattern = new RegExp(filePattern, 'i');
+    chunks = chunks.filter((c) => pattern.test(c.file));
+  }
+
+  if (chunks.length === 0) {
+    return [];
+  }
+
+  const queryTerms = tokenize(queryText);
+  const allDocTerms = chunks.map((c) => tokenize(c.text));
+
+  const bm25Scores: number[] = [];
+  const cosineScores: number[] = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const docTerms = allDocTerms[i];
+
+    const bm25 = queryTerms.length > 0 ? bm25Score(queryTerms, docTerms, allDocTerms) : 0;
+    bm25Scores.push(bm25);
+
+    const cosine = chunk.embedding && chunk.embedding.length > 0
+      ? cosineSimilarity(vector, chunk.embedding)
+      : 0;
+    cosineScores.push(cosine);
+  }
+
+  const normalizedBm25 = normalizeScores(bm25Scores);
+  const normalizedCosine = normalizeScores(cosineScores);
+
+  const results: SearchResult[] = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const hasEmbedding = chunk.embedding && chunk.embedding.length > 0;
+
+    const score = hasEmbedding
+      ? alpha * normalizedBm25[i] + (1 - alpha) * normalizedCosine[i]
+      : alpha * normalizedBm25[i];
+
+    if (score >= threshold) {
+      results.push({
+        chunk,
+        score,
+        highlights: extractHighlights(chunk.text, queryTerms),
+      });
+    }
+  }
+
+  results.sort((a, b) => b.score - a.score);
+
+  return results.slice(0, limit);
+}
+
+export function hasEmbeddings(index: KnowledgeIndex): boolean {
+  return index.chunks.some((c) => c.embedding && c.embedding.length > 0);
 }
 
 export function findRelated(
