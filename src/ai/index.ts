@@ -24,6 +24,8 @@ export {
   type BuildIndexOptions,
 } from './index-builder';
 
+export { parseKnowledgeIndex, parseEvalCases } from './schema';
+
 export type { KnowledgeProvider, ProviderId } from './provider';
 export {
   OpenAIProvider,

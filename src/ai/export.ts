@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { resolveInside } from '../config/paths';
 import type { KnowledgeIndex, SemanticChunk } from './types';
+import { writeAtomic } from './write-atomic';
 
 export type ExportFormat = 'rag' | 'llms' | 'agent' | 'markdown' | 'summary';
 
@@ -57,8 +59,8 @@ function exportRag(index: KnowledgeIndex, outDir: string): string {
     return JSON.stringify(ragChunk);
   });
   
-  fs.writeFileSync(outputPath, lines.join('\n'));
-  
+  writeAtomic(outputPath, lines.join('\n'));
+
   console.log(`  Output: ${outputPath}`);
   console.log(`  Chunks: ${index.chunks.length}`);
   
@@ -126,10 +128,10 @@ function exportLlms(index: KnowledgeIndex, outDir: string, options: ExportOption
     lines.push('');
   }
   
-  fs.writeFileSync(outputPath, lines.join('\n'));
-  
+  writeAtomic(outputPath, lines.join('\n'));
+
   console.log(`  Output: ${outputPath}`);
-  
+
   return outputPath;
 }
 
@@ -150,20 +152,21 @@ function exportAgent(index: KnowledgeIndex, outDir: string): string {
     })),
   };
   
-  fs.writeFileSync(outputPath, JSON.stringify(agentData, null, 2));
+  writeAtomic(outputPath, JSON.stringify(agentData, null, 2));
   
   console.log(`  Output: ${outputPath}`);
   
   return outputPath;
 }
 
+function markdownOutput(markdownDir: string, file: string): string {
+  const outputFile = file.replace(/\.md$/, '.normalized.md');
+  return resolveInside(markdownDir, outputFile);
+}
+
 function exportMarkdown(index: KnowledgeIndex, outDir: string): string {
   const markdownDir = path.join(outDir, 'markdown');
-  
-  if (!fs.existsSync(markdownDir)) {
-    fs.mkdirSync(markdownDir, { recursive: true });
-  }
-  
+
   const chunksByFile = new Map<string, SemanticChunk[]>();
   for (const chunk of index.chunks) {
     if (!chunksByFile.has(chunk.file)) {
@@ -171,22 +174,21 @@ function exportMarkdown(index: KnowledgeIndex, outDir: string): string {
     }
     chunksByFile.get(chunk.file)!.push(chunk);
   }
-  
-  let fileCount = 0;
-  
+
+  const writes: Array<{ outputPath: string; content: string }> = [];
+
   for (const [file, chunks] of chunksByFile) {
     chunks.sort((a, b) => a.position.startLine - b.position.startLine);
-
     const content = chunks.map((c) => c.text).join('\n\n');
-    const outputFile = file.replace(/\.md$/, '.normalized.md');
-    const outputPath = path.join(markdownDir, outputFile);
-    
-    const dir = path.dirname(outputPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    
-    fs.writeFileSync(outputPath, content);
+    writes.push({
+      outputPath: markdownOutput(markdownDir, file),
+      content,
+    });
+  }
+
+  let fileCount = 0;
+  for (const write of writes) {
+    writeAtomic(write.outputPath, write.content);
     fileCount++;
   }
   
@@ -213,7 +215,7 @@ function exportSummary(index: KnowledgeIndex, outDir: string): string {
     return result;
   });
   
-  fs.writeFileSync(outputPath, JSON.stringify(summaries, null, 2));
+  writeAtomic(outputPath, JSON.stringify(summaries, null, 2));
   
   console.log(`  Output: ${outputPath}`);
   

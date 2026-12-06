@@ -11,6 +11,8 @@ import { extractMetadata } from './metadata';
 import { defaultConfig } from '../config/types';
 import { resolveInside } from '../config/paths';
 import type { KnowledgeProvider } from './provider';
+import { parseKnowledgeIndex } from './schema';
+import { writeAtomic } from './write-atomic';
 
 export interface BuildIndexOptions {
   root?: string;
@@ -161,19 +163,31 @@ export async function buildIndex(options: BuildIndexOptions = {}): Promise<Knowl
     chunks: allChunks,
   };
 
-  if (!fs.existsSync(outDir)) {
-    fs.mkdirSync(outDir, { recursive: true });
-  }
-
   const indexPath = path.join(outDir, 'index.json');
-  fs.writeFileSync(indexPath, JSON.stringify(index, null, 2));
+  writeAtomic(indexPath, JSON.stringify(index, null, 2));
 
   return index;
 }
 
+const MAX_INDEX_BYTES = 32 * 1024 * 1024;
+
 export async function loadIndex(indexPath: string): Promise<KnowledgeIndex> {
+  const stat = fs.statSync(indexPath);
+  if (!stat.isFile()) {
+    throw new Error(`Index is not a file: ${indexPath}`);
+  }
+  if (stat.size > MAX_INDEX_BYTES) {
+    throw new Error(`Index exceeds 32 MB: ${indexPath}`);
+  }
+
   const content = fs.readFileSync(indexPath, 'utf-8');
-  return JSON.parse(content) as KnowledgeIndex;
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    throw new Error(`Invalid index JSON: ${indexPath}`);
+  }
+  return parseKnowledgeIndex(value);
 }
 
 export function getDefaultIndexPath(): string {

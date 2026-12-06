@@ -5,7 +5,8 @@ import { summarize, summarizeSections, createProvider } from '../ai/summarize';
 import { exportIndex, type ExportFormat } from '../ai/export';
 import { query } from '../ai/query';
 import { evaluate } from '../ai/evaluate';
-import type { EvalCase } from '../ai/types';
+import { parseEvalCases } from '../ai/schema';
+import { writeAtomic } from '../ai/write-atomic';
 import type { ManodxConfig } from '../config/types';
 import { defaultConfig } from '../config/types';
 import { resolveInside } from '../config/paths';
@@ -205,16 +206,18 @@ export async function runAiEval(evalFile: string, options?: AiCommandOptions): P
   }
 
   const index = await loadIndex(indexPath);
-  const provider = providerFrom(config);
 
-  let cases: EvalCase[];
+  let cases;
   try {
-    const content = fs.readFileSync(target, 'utf-8');
-    cases = JSON.parse(content) as EvalCase[];
-  } catch {
+    cases = parseEvalCases(JSON.parse(fs.readFileSync(target, 'utf-8')));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error(`Error: Failed to parse ${target}`);
+    console.error(message);
     process.exit(1);
   }
+
+  const provider = providerFrom(config);
 
   console.log(`[manodx] Evaluating ${cases.length} cases...`);
 
@@ -227,7 +230,7 @@ export async function runAiEval(evalFile: string, options?: AiCommandOptions): P
   console.log(`  MRR: ${report.mrr.toFixed(3)}`);
 
   const outputPath = path.join(outDir, 'eval.json');
-  fs.writeFileSync(outputPath, JSON.stringify(report, null, 2));
+  writeAtomic(outputPath, JSON.stringify(report, null, 2));
   console.log(`\n  Output: ${outputPath}`);
 }
 
