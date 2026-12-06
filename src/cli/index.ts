@@ -6,6 +6,7 @@ import { startPreviewServer } from '../server/preview-server';
 import { init } from './init';
 import { runAiCommand } from './ai';
 import { loadProjectConfig } from '../config/load-config';
+import { redactSecrets } from './redact-secrets';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -117,7 +118,8 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error('Error:', error);
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(redactSecrets(message));
   process.exit(1);
 });

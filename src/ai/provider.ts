@@ -1,3 +1,5 @@
+import { fetchProvider } from './http';
+import { assertGeminiModel, assertModelName } from './model-name';
 import { defaultModel } from './provider-info';
 
 export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'ollama';
@@ -16,14 +18,15 @@ export class OpenAIProvider implements KnowledgeProvider {
   constructor(model?: string) {
     this.apiKey = process.env.OPENAI_API_KEY ?? '';
     this.model = model ?? defaultModel('openai');
-    
+    assertModelName(this.model);
+
     if (!this.apiKey) {
       throw new Error('OPENAI_API_KEY environment variable is required');
     }
   }
   
   async *complete(prompt: string): AsyncIterable<string> {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetchProvider('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -67,7 +70,7 @@ export class OpenAIProvider implements KnowledgeProvider {
   }
   
   async embed(texts: string[]): Promise<number[][]> {
-    const response = await fetch('https://api.openai.com/v1/embeddings', {
+    const response = await fetchProvider('https://api.openai.com/v1/embeddings', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -96,14 +99,15 @@ export class AnthropicProvider implements KnowledgeProvider {
   constructor(model?: string) {
     this.apiKey = process.env.ANTHROPIC_API_KEY ?? '';
     this.model = model ?? defaultModel('anthropic');
-    
+    assertModelName(this.model);
+
     if (!this.apiKey) {
       throw new Error('ANTHROPIC_API_KEY environment variable is required');
     }
   }
   
   async *complete(prompt: string): AsyncIterable<string> {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetchProvider('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -151,6 +155,12 @@ export class AnthropicProvider implements KnowledgeProvider {
   }
 }
 
+const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
+
+function geminiEndpoint(model: string, method: string): string {
+  return `${GEMINI_ORIGIN}/v1beta/models/${encodeURIComponent(model)}:${method}`;
+}
+
 export class GeminiProvider implements KnowledgeProvider {
   readonly id = 'gemini' as const;
   private apiKey: string;
@@ -159,18 +169,22 @@ export class GeminiProvider implements KnowledgeProvider {
   constructor(model?: string) {
     this.apiKey = process.env.GEMINI_API_KEY ?? '';
     this.model = model ?? defaultModel('gemini');
-    
+    assertGeminiModel(this.model);
+
     if (!this.apiKey) {
       throw new Error('GEMINI_API_KEY environment variable is required');
     }
   }
-  
+
   async *complete(prompt: string): AsyncIterable<string> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:streamGenerateContent?key=${this.apiKey}`;
-    
-    const response = await fetch(url, {
+    const url = geminiEndpoint(this.model, 'streamGenerateContent');
+
+    const response = await fetchProvider(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': this.apiKey,
+      },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
       }),
@@ -206,14 +220,19 @@ export class GeminiProvider implements KnowledgeProvider {
   }
   
   async embed(texts: string[]): Promise<number[][]> {
+    const embeddingModel = 'text-embedding-004';
+    assertGeminiModel(embeddingModel);
     const results: number[][] = [];
-    
+
     for (const text of texts) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${this.apiKey}`;
-      
-      const response = await fetch(url, {
+      const url = geminiEndpoint(embeddingModel, 'embedContent');
+
+      const response = await fetchProvider(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': this.apiKey,
+        },
         body: JSON.stringify({
           content: { parts: [{ text }] },
         }),
@@ -239,10 +258,11 @@ export class OllamaProvider implements KnowledgeProvider {
   constructor(model?: string) {
     this.host = process.env.OLLAMA_HOST ?? 'http://localhost:11434';
     this.model = model ?? defaultModel('ollama');
+    assertModelName(this.model);
   }
   
   async *complete(prompt: string): AsyncIterable<string> {
-    const response = await fetch(`${this.host}/api/generate`, {
+    const response = await fetchProvider(`${this.host}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -285,7 +305,7 @@ export class OllamaProvider implements KnowledgeProvider {
     const results: number[][] = [];
     
     for (const text of texts) {
-      const response = await fetch(`${this.host}/api/embeddings`, {
+      const response = await fetchProvider(`${this.host}/api/embeddings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
