@@ -50,7 +50,8 @@ export {
   getChunksByRoute,
 } from './search';
 
-export type { QueryResult, QueryOptions } from './query';
+export type { QueryResult, QueryOptions, ConversationTurn } from './query';
 export { query, queryStream, queryWithHistory } from './query';
+export { groundAnswer } from './ground';
 
 export { evaluate, type EvaluateOptions } from './evaluate';
