@@ -12,3 +12,4 @@ tsconfig.build.json
 tsup.config.ts
 CONTRIBUTING.md
 SECURITY.md
+.rel/

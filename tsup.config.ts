@@ -23,4 +23,14 @@ export default defineConfig([
     target: 'node18',
     bundle: true,
   },
+  {
+    entry: { 'ai/index': 'src/ai/index.ts' },
+    format: ['esm'],
+    dts: true,
+    outDir: 'dist',
+    splitting: false,
+    sourcemap: false,
+    target: 'node18',
+    bundle: true,
+  },
 ]);

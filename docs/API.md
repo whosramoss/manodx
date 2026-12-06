@@ -8,6 +8,7 @@ The framework follows a pipeline architecture:
 
 ```
 Markdown Text → Parser → AST → Renderer → HTML
+                         └→ Knowledge pipeline (manodx/ai) → .manodx/
 ```
 
 ### Core Flow
@@ -17,6 +18,7 @@ Markdown Text → Parser → AST → Renderer → HTML
 3. **Markdown Parsing**: Text is converted to an Abstract Syntax Tree (AST)
 4. **HTML Rendering**: AST nodes are transformed into HTML with component support
 5. **Site Assembly**: Documents are registered and routed for navigation
+6. **Knowledge pipeline** (optional): The same AST is normalized, chunked, and indexed for search, export, and question answering. `manodx build` does not write these artifacts.
 
 ## Module Structure
 
@@ -54,9 +56,22 @@ src/
 │   └── framework-bundle.ts # Framework exports
 ├── build/          # Static site generation
 │   └── static-builder.ts   # Production build
+├── ai/             # Knowledge pipeline, published as manodx/ai
+│   ├── index.ts        # Public entry
+│   ├── types.ts        # Chunk, metadata, and index types
+│   ├── normalize.ts    # AST serialized back to stable Markdown
+│   ├── chunk.ts        # Heading-based chunks
+│   ├── metadata.ts     # Local tags, topics, summary, entities
+│   ├── index-builder.ts    # .manodx/index.json
+│   ├── provider.ts     # OpenAI, Anthropic, Gemini, Ollama over fetch
+│   ├── summarize.ts    # Streaming summaries
+│   ├── export.ts       # rag, llms, agent, markdown, summary
+│   ├── search.ts       # BM25 search over chunks
+│   └── query.ts        # Answer a question from retrieved chunks
 └── cli/            # Command line interface
     ├── index.ts    # CLI entry point
-    └── init.ts     # Project scaffolding
+    ├── init.ts     # Project scaffolding
+    └── ai.ts       # manodx ai commands
 ```
 
 ## Core Module
@@ -70,6 +85,17 @@ Defines the Abstract Syntax Tree node types used throughout the framework.
 **`TableAlign`**: `'left' | 'center' | 'right' | null`
 
 Alignment for table columns.
+
+**`SourcePosition`**:
+
+```typescript
+interface SourcePosition {
+  startLine: number;
+  endLine: number;
+}
+```
+
+Optional line range on a block. Every `BlockNode` variant accepts `position?: SourcePosition`. The parser does not fill it today. `chunkDocument` uses the field when it is present and otherwise keeps a running end line.
 
 **`InlineNode`**: Union type for inline elements:
 
@@ -190,6 +216,8 @@ Only simple `key: value` pairs are supported. Values can be quoted or unquoted.
 | `badge` | Text shown in a badge pill in the header |
 | `showSwitchButtonTheme` | If `"true"`, shows light/dark theme switch in header |
 | `tag` | Tag label shown on ManoCard when this document is linked |
+| `tags` | Comma-separated labels. `extractMetadata` splits them, trims, and lowercases each item |
+| `category` | Category override for the knowledge index. When omitted, the first route folder is used |
 
 ### HTML Renderer (`src/core/renderer.ts`)
 
@@ -386,6 +414,13 @@ const html = site.renderDocument(doc);
 #### Interface: `ManodxConfig`
 
 ```typescript
+interface AiConfig {
+  provider?: "openai" | "anthropic" | "gemini" | "ollama";
+  model?: string;
+  outDir?: string; // Default: ".manodx"
+  storeText?: boolean; // Default: true
+}
+
 interface ManodxConfig {
   title: string; // Site title
   description: string; // Site description
@@ -393,8 +428,20 @@ interface ManodxConfig {
   contentMarker: string; // Path marker for content root
   indexFile: string; // Home document filename
   components: Record<string, ComponentRenderer>;
+  ai?: AiConfig; // Knowledge pipeline. Omitted by defaultConfig
 }
 ```
+
+`ai` is optional. Indexing, chunking, metadata, lexical search, and extractive summaries run without it. A provider is used only when `ai.provider` is set and the matching environment variable exists. `.manodx/` is a local artifact: it contains the chunk text and, when present, the embeddings. `manodx build` writes only `dist/` and does not copy `.manodx/`. `ai.outDir` cannot be `dist/`, the content directory, or a folder inside either of them. `storeText: false` keeps `id`, `file`, `route`, `headingPath`, `position`, and `embedding`, and omits `text`.
+
+| Provider | Environment variable | Default model | Embeddings |
+|----------|----------------------|---------------|------------|
+| `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | `text-embedding-3-small` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-3-haiku-20240307` | — |
+| `gemini` | `GEMINI_API_KEY` | `gemini-1.5-flash` | `text-embedding-004` |
+| `ollama` | `OLLAMA_HOST` (default `http://localhost:11434`) | `llama3.2` | same model, via `/api/embeddings` |
+
+Adapters speak HTTP with `fetch`. No model SDK is a dependency. `OpenAIProvider`, `GeminiProvider`, and `OllamaProvider` throw when their required variable is missing. Ollama does not require a key.
 
 #### Constant: `defaultConfig`
 
@@ -814,11 +861,13 @@ manodx <command> [options]
 - `dev` - Start development server with hot reload
 - `build` - Build static site for production
 - `preview` - Preview the production build locally
+- `ai <cmd>` - Knowledge pipeline: `index`, `summarize`, `export`, `query`
 
 **Options:**
 
 - `-p, --port <port>` - Port for dev/preview server
 - `-o, --outDir <dir>` - Output directory for build
+- `-f, --format <fmt>` - Export format for `ai export`
 - `-h, --help` - Show help message
 
 **Default ports:**
@@ -845,6 +894,19 @@ interface InitOptions {
 }
 ```
 
+**`ai` subcommands:**
+
+```bash
+manodx ai index [dir]
+manodx ai summarize <file>
+manodx ai export --format rag|llms|agent|markdown|summary
+manodx ai query <question>
+```
+
+`index` reads Markdown from `dir`, or from `config.contentDir`, or from `app`. It writes `.manodx/index.json`. `export` and `query` build that file when it is missing. `export` defaults to `rag`.
+
+`manodx ai` loads `manodx.config.ts` from the project root. `summarize` and `query` call `createProvider` when that file sets `ai.provider`. Without it, `summarize` prints the first paragraph and `query` prints the retrieved chunks.
+
 **Generated files:**
 
 ```
@@ -857,6 +919,255 @@ interface InitOptions {
 └── .gitignore           # node_modules, dist
 ```
 
+## AI Module (`manodx/ai`)
+
+Second output of the same Markdown. Import it from `manodx/ai`. The site build does not load this entry.
+
+```typescript
+import {
+  normalizeMarkdown,
+  chunkDocument,
+  extractMetadata,
+  buildIndex,
+  loadIndex,
+  search,
+  query,
+} from "manodx/ai";
+```
+
+### Normalize (`src/ai/normalize.ts`)
+
+```typescript
+function normalizeMarkdown(raw: string): string;
+```
+
+Parses `raw` and serializes the AST back to Markdown: heading depth is preserved, code fences are closed and keep their language, tables keep alignment markers, and an MDX component becomes a named block.
+
+```text
+[ManoCallout label="tip" title="Pro Tip"]
+Content here
+[/ManoCallout]
+```
+
+A component with no children is a single `[Name prop="value"]` line.
+
+### Chunks (`src/ai/chunk.ts`)
+
+```typescript
+interface ChunkOptions {
+  maxChars?: number; // Default: 2000
+}
+
+function chunkDocument(document: Document, options?: ChunkOptions): SemanticChunk[];
+```
+
+A new chunk starts at each heading. `headingPath` is the ancestor headings at that point. A code fence, table, list, or component stays whole. When the next block would pass `maxChars` and that block itself fits, the current chunk is closed first. A block larger than `maxChars` stays in the current chunk.
+
+Chunk ids look like `docs/guide#authentication`. A chunk with no heading uses `file#chunk-N`.
+
+```typescript
+interface SemanticChunk {
+  id: string;
+  file: string;
+  route: string;
+  headingPath: string[];
+  text: string;
+  position: SourcePosition;
+}
+```
+
+### Metadata (`src/ai/metadata.ts`)
+
+```typescript
+function extractMetadata(document: Document): DocumentMetadata;
+```
+
+Local only. No model call.
+
+| Field | Source |
+|-------|--------|
+| `title` | `Document.title` |
+| `summary` | First paragraph. Falls back to `meta.description`, then `""` |
+| `tags` | `meta.tags` split on commas, trimmed, lowercased |
+| `topics` | Every heading, including headings inside blockquotes and components |
+| `category` | `meta.category`, otherwise the first folder of a nested route, otherwise the first folder of `file` |
+| `entities` | Component names, plus inline code and link text that contain no space and are shorter than 50 characters |
+| `file`, `route` | Copied from the document |
+
+```typescript
+interface DocumentMetadata {
+  title: string;
+  summary: string;
+  tags: string[];
+  topics: string[];
+  category: string;
+  entities: string[];
+  file: string;
+  route: string;
+}
+```
+
+### Index (`src/ai/index-builder.ts`)
+
+```typescript
+interface BuildIndexOptions {
+  dir?: string; // Default: "app"
+  outDir?: string; // Default: ".manodx"
+  chunkOptions?: ChunkOptions;
+  storeText?: boolean; // Default: true. false omits chunk text from index.json
+}
+
+function buildIndex(options?: BuildIndexOptions): Promise<KnowledgeIndex>;
+function loadIndex(indexPath: string): Promise<KnowledgeIndex>;
+function getDefaultIndexPath(): string; // ".manodx/index.json"
+function indexExists(indexPath?: string): boolean;
+```
+
+`buildIndex` loads every `.md` file, extracts metadata, chunks each document, and writes `index.json`. Embeddings are not computed. `chunks[].embedding` stays absent until a caller fills it.
+
+```typescript
+interface KnowledgeIndex {
+  version: 1;
+  generatedAt: string;
+  documents: Array<{ file: string; route: string; metadata: DocumentMetadata }>;
+  chunks: Array<SemanticChunk & { embedding?: number[] }>;
+}
+```
+
+Running `buildIndex` again replaces the file.
+
+### Providers (`src/ai/provider.ts`)
+
+```typescript
+type ProviderId = "openai" | "anthropic" | "gemini" | "ollama";
+
+interface KnowledgeProvider {
+  readonly id: ProviderId;
+  complete(prompt: string): AsyncIterable<string>;
+  embed?(texts: string[]): Promise<number[][]>;
+}
+
+function createProvider(id: ProviderId, model?: string): KnowledgeProvider;
+```
+
+`complete` yields text tokens. `embed` exists on OpenAI, Gemini, and Ollama. Search does not call it. The classes are `OpenAIProvider`, `AnthropicProvider`, `GeminiProvider`, and `OllamaProvider`. Defaults and environment variables are the table under `AiConfig`.
+
+### Summarize (`src/ai/summarize.ts`)
+
+```typescript
+function summarize(filePath: string, provider?: KnowledgeProvider): AsyncIterable<string>;
+function summarizeMany(
+  filePaths: string[],
+  provider?: KnowledgeProvider,
+): AsyncIterable<{ file: string; summary: string }>;
+```
+
+Front matter is removed before the body is normalized. Without a provider, the stream is the first paragraph. With a provider, tokens of a 2–3 paragraph summary of the whole document are streamed in the document language.
+
+### Export (`src/ai/export.ts`)
+
+```typescript
+type ExportFormat = "rag" | "llms" | "agent" | "markdown" | "summary";
+
+interface ExportOptions {
+  outDir?: string; // Default: ".manodx"
+  siteTitle?: string;
+  siteDescription?: string;
+}
+
+function exportIndex(
+  index: KnowledgeIndex,
+  format: ExportFormat,
+  options?: ExportOptions,
+): Promise<string>;
+```
+
+The returned string is the path that was written.
+
+| Format | File | Contents |
+|--------|------|----------|
+| `rag` | `chunks.jsonl` | One JSON object per chunk: `id`, `file`, `route`, `heading` (`headingPath` joined with ` > `), `text`, `lines` (`start-end`). An index built with `storeText: false` omits `text` and keeps `headingPath`, `position`, and `embedding` |
+| `llms` | `llms.txt` | Site title, description, one section per document, then topics grouped by category |
+| `agent` | `agent.json` | `version`, `generatedAt`, and per document: `route`, `title`, `summary`, `category`, `tags`, `topics`, `entities` |
+| `markdown` | `markdown/` | One `{name}.normalized.md` per source file, chunks joined in source order |
+| `summary` | `summaries.json` | `route`, `title`, and `summary` for each document |
+
+### Search (`src/ai/search.ts`)
+
+```typescript
+interface SearchOptions {
+  limit?: number; // Default: 10
+  threshold?: number; // Default: 0.1
+  routePrefix?: string;
+  filePattern?: string; // Case-insensitive RegExp source
+}
+
+interface SearchResult {
+  chunk: SemanticChunk;
+  score: number;
+  highlights: string[];
+}
+
+function search(index: KnowledgeIndex, query: string, options?: SearchOptions): SearchResult[];
+function findRelated(index: KnowledgeIndex, chunk: SemanticChunk, limit?: number): SearchResult[];
+function getChunksByDocument(index: KnowledgeIndex, file: string): SemanticChunk[];
+function getChunksByRoute(index: KnowledgeIndex, route: string): SemanticChunk[];
+```
+
+`search` is synchronous. It scores chunk text with BM25 (`k1 = 1.5`, `b = 0.75`) after lowercasing and dropping one-character tokens. Each hit keeps at most three highlight windows, about 50 characters on either side of a match. `routePrefix` and `filePattern` filter before scoring.
+
+`findRelated` searches the chunk's `headingPath`, uses a threshold of `0.05`, and drops the source chunk. The default limit is 5.
+
+### Query (`src/ai/query.ts`)
+
+```typescript
+interface QueryOptions extends SearchOptions {
+  includeAnswer?: boolean; // Default: true. Ignored when provider is omitted
+  maxContextLength?: number; // Default: 8000 characters
+  systemPrompt?: string;
+}
+
+interface QueryResult {
+  answer: string;
+  sources: SemanticChunk[];
+  searchResults: Array<{ chunk: SemanticChunk; score: number }>;
+}
+
+function query(
+  index: KnowledgeIndex,
+  question: string,
+  provider?: KnowledgeProvider,
+  options?: QueryOptions,
+): Promise<QueryResult>;
+
+function queryStream(
+  index: KnowledgeIndex,
+  question: string,
+  provider: KnowledgeProvider,
+  options?: QueryOptions,
+): AsyncIterable<{ type: "token" | "sources"; data: string | SemanticChunk[] }>;
+
+function queryWithHistory(
+  index: KnowledgeIndex,
+  question: string,
+  history: Array<{ role: "user" | "assistant"; content: string }>,
+  provider: KnowledgeProvider,
+  options?: QueryOptions,
+): Promise<QueryResult>;
+```
+
+`query` searches first (default limit 10). Without a provider, or with `includeAnswer: false`, `answer` is `""` and `sources` are the hits. With a provider, chunk text is concatenated until `maxContextLength` and the model is asked to answer only from that context.
+
+`queryStream` yields `{ type: "sources", data: chunks }` and then `{ type: "token", data: string }`. `queryWithHistory` prepends earlier turns to the question and calls `query`.
+
+The CLI prints the answer when one exists, then one source per line:
+
+```text
+- docs/architecture.md · Arquitetura > Autenticação · L12–L28
+```
+
+Without a provider it prints `Relevant chunks:` and the same source lines.
+
 ## Public API Exports (`src/index.ts`)
 
 ```typescript
@@ -865,6 +1176,7 @@ export type {
   InlineNode,
   ListItem,
   Root,
+  SourcePosition,
   TableAlign,
 } from "./core/ast";
 export { InlineParser } from "./core/inline";
@@ -880,7 +1192,9 @@ export { FileRouter } from "./router/file-router";
 export type { Document } from "./content/document";
 export { DocumentRegistry } from "./content/registry";
 export { ManodxSite, type SiteOptions } from "./site/manodx-site";
-export { type ManodxConfig, defaultConfig } from "./config/types";
+export { type AiConfig, type ManodxConfig, defaultConfig } from "./config/types";
 export { SiteApp } from "./config/app";
 export { baseComponents, createManoCard } from "./config/components";
 ```
+
+`package.json` also exposes `manodx/ai` (`./dist/ai/index.js`). That entry re-exports `normalizeMarkdown`, `chunkDocument`, `extractMetadata`, `buildIndex`, `loadIndex`, `createProvider`, `summarize`, `exportIndex`, `search`, `query`, and the provider classes. Types are `SemanticChunk`, `DocumentMetadata`, `KnowledgeIndex`, `ChunkOptions`, `KnowledgeProvider`, `ExportFormat`, `SearchResult`, and `QueryResult`.

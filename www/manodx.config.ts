@@ -3,7 +3,7 @@ import { type ManodxConfig, defaultConfig } from "manodx";
 const config: ManodxConfig = {
   ...defaultConfig,
   title: "manodx",
-  description: "Website rendered by the manodx framework",
+  description: "Index, search, and answer from the Markdown that renders the site",
 };
 
 export default config;

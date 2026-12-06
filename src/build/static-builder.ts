@@ -13,8 +13,8 @@ import {
   resolveStyleCss,
 } from '../loader/package-paths';
 import { generateHtmlShell } from '../server/html-shell';
-import type { ManodxConfig } from '../config/types';
-import { defaultConfig } from '../config/types';
+import { loadProjectConfig } from '../config/load-config';
+import { resolveInside } from '../config/paths';
 
 const FONTS = [
   'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap',
@@ -36,33 +36,9 @@ function ensureDir(dir: string): void {
   }
 }
 
-async function loadConfig(configPath: string): Promise<ManodxConfig> {
-  if (!fs.existsSync(configPath)) {
-    return defaultConfig;
-  }
-
-  try {
-    const configUrl = `file://${configPath.replace(/\\/g, '/')}`;
-    const configModule = await import(configUrl);
-    return configModule.default ?? defaultConfig;
-  } catch {
-    const code = fs.readFileSync(configPath, 'utf-8');
-
-    const titleMatch = code.match(/title:\s*['"]([^'"]+)['"]/);
-    const descMatch = code.match(/description:\s*['"]([^'"]+)['"]/);
-
-    return {
-      ...defaultConfig,
-      title: titleMatch?.[1] ?? defaultConfig.title,
-      description: descMatch?.[1] ?? defaultConfig.description,
-    };
-  }
-}
-
 export async function build(options: BuildOptions): Promise<void> {
   const { root, outDir = 'dist', configPath = 'manodx.config.ts' } = options;
   const packageRoot = getPackageRoot();
-  const fullConfigPath = path.resolve(root, configPath);
   const outputDir = path.resolve(root, outDir);
   const assetsDir = path.join(outputDir, 'assets');
 
@@ -77,8 +53,8 @@ export async function build(options: BuildOptions): Promise<void> {
   ensureDir(assetsDir);
 
   console.log('[manodx] Loading config...');
-  const config = await loadConfig(fullConfigPath);
-  const contentDir = path.resolve(root, config.contentDir);
+  const config = await loadProjectConfig(root, configPath);
+  const contentDir = resolveInside(root, config.contentDir);
 
   console.log('[manodx] Loading content...');
   const content = loadContentDir(contentDir);

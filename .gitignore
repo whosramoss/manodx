@@ -1,7 +1,9 @@
 node_modules/
 dist/
+.manodx/
 .DS_Store
 *.local
 *.tgz
 www/node_modules/
 www/dist/
+.rel/

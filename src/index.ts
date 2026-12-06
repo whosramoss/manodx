@@ -4,6 +4,7 @@ export type {
   InlineNode,
   ListItem,
   Root,
+  SourcePosition,
   TableAlign,
 } from './core/ast';
 export { InlineParser } from './core/inline';
@@ -23,6 +24,6 @@ export { DocumentRegistry } from './content/registry';
 
 export { ManodxSite, type SiteOptions } from './site/manodx-site';
 
-export { type ManodxConfig, defaultConfig } from './config/types';
+export { type AiConfig, type ManodxConfig, defaultConfig } from './config/types';
 export { SiteApp } from './config/app';
 export { baseComponents, createManoCard } from './config/components';
