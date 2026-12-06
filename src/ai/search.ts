@@ -1,4 +1,7 @@
 import type { KnowledgeIndex, SemanticChunk } from './types';
+import { compileFilePattern } from './file-pattern';
+
+export { compileFilePattern };
 
 export interface SearchResult {
   chunk: SemanticChunk & { embedding?: number[] };
@@ -136,23 +139,33 @@ function normalizeScores(scores: number[]): number[] {
   return scores.map((s) => (s - min) / range);
 }
 
+type IndexedChunk = KnowledgeIndex['chunks'][number];
+
+function compiledFilePattern(filePattern: string | undefined): RegExp | undefined {
+  if (filePattern === undefined) return undefined;
+  return compileFilePattern(filePattern);
+}
+
+function restrictChunks(
+  chunks: IndexedChunk[],
+  routePrefix: string | undefined,
+  pattern: RegExp | undefined,
+): IndexedChunk[] {
+  return chunks.filter((chunk) => {
+    if (routePrefix && !chunk.route.startsWith(routePrefix)) return false;
+    if (pattern && !pattern.test(chunk.file)) return false;
+    return true;
+  });
+}
+
 export function search(
   index: KnowledgeIndex,
   query: string,
   options: SearchOptions = {}
 ): SearchResult[] {
   const { limit = 10, threshold = 0.1, routePrefix, filePattern } = options;
-
-  let chunks = index.chunks;
-
-  if (routePrefix) {
-    chunks = chunks.filter((c) => c.route.startsWith(routePrefix));
-  }
-
-  if (filePattern) {
-    const pattern = new RegExp(filePattern, 'i');
-    chunks = chunks.filter((c) => pattern.test(c.file));
-  }
+  const pattern = compiledFilePattern(filePattern);
+  const chunks = restrictChunks(index.chunks, routePrefix, pattern);
 
   if (chunks.length === 0) {
     return [];
@@ -192,17 +205,12 @@ export function vectorSearch(
   options: VectorSearchOptions = {}
 ): SearchResult[] {
   const { limit = 10, threshold = 0.2, routePrefix, filePattern } = options;
-
-  let chunks = index.chunks.filter((c) => c.embedding && c.embedding.length > 0);
-
-  if (routePrefix) {
-    chunks = chunks.filter((c) => c.route.startsWith(routePrefix));
-  }
-
-  if (filePattern) {
-    const pattern = new RegExp(filePattern, 'i');
-    chunks = chunks.filter((c) => pattern.test(c.file));
-  }
+  const pattern = compiledFilePattern(filePattern);
+  const chunks = restrictChunks(
+    index.chunks.filter((chunk) => chunk.embedding && chunk.embedding.length > 0),
+    routePrefix,
+    pattern,
+  );
 
   if (chunks.length === 0) {
     return [];
@@ -234,17 +242,8 @@ export function hybridSearch(
   options: HybridSearchOptions = {}
 ): SearchResult[] {
   const { limit = 10, threshold = 0.1, alpha = 0.5, routePrefix, filePattern } = options;
-
-  let chunks = index.chunks;
-
-  if (routePrefix) {
-    chunks = chunks.filter((c) => c.route.startsWith(routePrefix));
-  }
-
-  if (filePattern) {
-    const pattern = new RegExp(filePattern, 'i');
-    chunks = chunks.filter((c) => pattern.test(c.file));
-  }
+  const pattern = compiledFilePattern(filePattern);
+  const chunks = restrictChunks(index.chunks, routePrefix, pattern);
 
   if (chunks.length === 0) {
     return [];

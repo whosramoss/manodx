@@ -48,6 +48,7 @@ export {
   findRelated,
   getChunksByDocument,
   getChunksByRoute,
+  compileFilePattern,
 } from './search';
 
 export type { QueryResult, QueryOptions, ConversationTurn } from './query';
