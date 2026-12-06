@@ -9,9 +9,11 @@ import type { KnowledgeIndex, IndexedDocument, SemanticChunk, SectionSummary } f
 import { chunkDocument, type ChunkOptions } from './chunk';
 import { extractMetadata } from './metadata';
 import { defaultConfig } from '../config/types';
+import { resolveInside } from '../config/paths';
 import type { KnowledgeProvider } from './provider';
 
 export interface BuildIndexOptions {
+  root?: string;
   dir?: string;
   outDir?: string;
   chunkOptions?: ChunkOptions;
@@ -108,8 +110,9 @@ function extractFirstParagraph(text: string): string {
 }
 
 export async function buildIndex(options: BuildIndexOptions = {}): Promise<KnowledgeIndex> {
-  const dir = options.dir ?? defaultConfig.contentDir;
-  const outDir = options.outDir ?? '.manodx';
+  const root = options.root ?? process.cwd();
+  const dir = resolveInside(root, options.dir ?? defaultConfig.contentDir);
+  const outDir = resolveInside(root, options.outDir ?? '.manodx');
 
   const rawContent = loadContentDir(dir);
 

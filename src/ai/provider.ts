@@ -1,3 +1,5 @@
+import { defaultModel } from './provider-info';
+
 export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'ollama';
 
 export interface KnowledgeProvider {
@@ -13,7 +15,7 @@ export class OpenAIProvider implements KnowledgeProvider {
   
   constructor(model?: string) {
     this.apiKey = process.env.OPENAI_API_KEY ?? '';
-    this.model = model ?? 'gpt-4o-mini';
+    this.model = model ?? defaultModel('openai');
     
     if (!this.apiKey) {
       throw new Error('OPENAI_API_KEY environment variable is required');
@@ -93,7 +95,7 @@ export class AnthropicProvider implements KnowledgeProvider {
   
   constructor(model?: string) {
     this.apiKey = process.env.ANTHROPIC_API_KEY ?? '';
-    this.model = model ?? 'claude-3-haiku-20240307';
+    this.model = model ?? defaultModel('anthropic');
     
     if (!this.apiKey) {
       throw new Error('ANTHROPIC_API_KEY environment variable is required');
@@ -156,7 +158,7 @@ export class GeminiProvider implements KnowledgeProvider {
   
   constructor(model?: string) {
     this.apiKey = process.env.GEMINI_API_KEY ?? '';
-    this.model = model ?? 'gemini-1.5-flash';
+    this.model = model ?? defaultModel('gemini');
     
     if (!this.apiKey) {
       throw new Error('GEMINI_API_KEY environment variable is required');
@@ -236,7 +238,7 @@ export class OllamaProvider implements KnowledgeProvider {
   
   constructor(model?: string) {
     this.host = process.env.OLLAMA_HOST ?? 'http://localhost:11434';
-    this.model = model ?? 'llama3.2';
+    this.model = model ?? defaultModel('ollama');
   }
   
   async *complete(prompt: string): AsyncIterable<string> {

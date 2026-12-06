@@ -8,6 +8,8 @@ import { evaluate } from '../ai/evaluate';
 import type { EvalCase } from '../ai/types';
 import type { ManodxConfig } from '../config/types';
 import { defaultConfig } from '../config/types';
+import { resolveInside } from '../config/paths';
+import { logProvider } from '../ai/provider-info';
 
 export interface AiCommandOptions {
   root: string;
@@ -47,23 +49,34 @@ Examples:
 
 function providerFrom(config: ManodxConfig) {
   if (!config.ai?.provider) return undefined;
-  return createProvider(config.ai.provider, config.ai.model);
+  const provider = createProvider(config.ai.provider, config.ai.model);
+  logProvider(config.ai.provider, config.ai.model);
+  return provider;
 }
 
-function indexFile(config: ManodxConfig): string {
-  return path.join(config.ai?.outDir ?? '.manodx', 'index.json');
+function locations(config: ManodxConfig, options?: AiCommandOptions, dir?: string) {
+  const root = options?.root ?? process.cwd();
+  const contentDir = resolveInside(root, dir ?? config.contentDir);
+  const outDir = resolveInside(root, config.ai?.outDir ?? '.manodx');
+  return {
+    root,
+    contentDir,
+    outDir,
+    indexPath: path.join(outDir, 'index.json'),
+  };
 }
 
 export async function runAiIndex(dir?: string, options?: AiCommandOptions): Promise<void> {
   const config = options?.config ?? defaultConfig;
-  const targetDir = dir ?? config.contentDir;
+  const { root, contentDir, outDir, indexPath } = locations(config, options, dir);
   const provider = providerFrom(config);
 
-  console.log(`[manodx] Indexing ${targetDir}...`);
+  console.log(`[manodx] Indexing ${contentDir}...`);
 
   const index = await buildIndex({
-    dir: targetDir,
-    outDir: config.ai?.outDir ?? '.manodx',
+    root,
+    dir: contentDir,
+    outDir,
     provider,
   });
   
@@ -76,7 +89,7 @@ export async function runAiIndex(dir?: string, options?: AiCommandOptions): Prom
     console.log(`  With embeddings: ${withEmbeddings}`);
   }
 
-  console.log(`  Output: ${indexFile(config)}`);
+  console.log(`  Output: ${indexPath}`);
 }
 
 export async function runAiSummarize(
@@ -84,18 +97,21 @@ export async function runAiSummarize(
   options?: AiCommandOptions,
   sections?: boolean
 ): Promise<void> {
-  if (!fs.existsSync(file)) {
+  const config = options?.config ?? defaultConfig;
+  const root = options?.root ?? process.cwd();
+  const target = resolveInside(root, file);
+
+  if (!fs.existsSync(target)) {
     console.error(`Error: File not found: ${file}`);
     process.exit(1);
   }
-  
-  const config = options?.config ?? defaultConfig;
+
   const provider = providerFrom(config);
   
   if (sections) {
-    console.log(`[manodx] Summarizing sections of ${file}...`);
-    
-    const sectionSummaries = await summarizeSections(file, provider);
+    console.log(`[manodx] Summarizing sections of ${target}...`);
+
+    const sectionSummaries = await summarizeSections(target, provider);
     
     for (const section of sectionSummaries) {
       const heading = section.headingPath.join(' > ');
@@ -106,9 +122,9 @@ export async function runAiSummarize(
     
     console.log('');
   } else {
-    console.log(`[manodx] Summarizing ${file}...`);
-    
-    for await (const chunk of summarize(file, provider)) {
+    console.log(`[manodx] Summarizing ${target}...`);
+
+    for await (const chunk of summarize(target, provider)) {
       process.stdout.write(chunk);
     }
     
@@ -118,18 +134,18 @@ export async function runAiSummarize(
 
 export async function runAiExport(format: ExportFormat, options?: AiCommandOptions): Promise<void> {
   const config = options?.config ?? defaultConfig;
-  const indexPath = indexFile(config);
+  const { root, contentDir, outDir, indexPath } = locations(config, options);
   if (!fs.existsSync(indexPath)) {
     console.log('[manodx] Index not found, building...');
-    await buildIndex({ dir: config.contentDir, outDir: config.ai?.outDir ?? '.manodx' });
+    await buildIndex({ root, dir: contentDir, outDir });
   }
 
   const index = await loadIndex(indexPath);
-  
+
   console.log(`[manodx] Exporting as ${format}...`);
-  
+
   await exportIndex(index, format, {
-    outDir: config.ai?.outDir ?? '.manodx',
+    outDir,
     siteTitle: config.title,
     siteDescription: config.description,
   });
@@ -139,14 +155,15 @@ export async function runAiExport(format: ExportFormat, options?: AiCommandOptio
 
 export async function runAiQuery(question: string, options?: AiCommandOptions): Promise<void> {
   const config = options?.config ?? defaultConfig;
-  const indexPath = indexFile(config);
+  const { root, contentDir, outDir, indexPath } = locations(config, options);
   const provider = providerFrom(config);
 
   if (!fs.existsSync(indexPath)) {
     console.log('[manodx] Index not found, building...');
     await buildIndex({
-      dir: config.contentDir,
-      outDir: config.ai?.outDir ?? '.manodx',
+      root,
+      dir: contentDir,
+      outDir,
       provider,
     });
   }
@@ -171,14 +188,15 @@ export async function runAiQuery(question: string, options?: AiCommandOptions): 
 }
 
 export async function runAiEval(evalFile: string, options?: AiCommandOptions): Promise<void> {
-  if (!fs.existsSync(evalFile)) {
+  const config = options?.config ?? defaultConfig;
+  const root = options?.root ?? process.cwd();
+  const target = resolveInside(root, evalFile);
+  const { indexPath, outDir } = locations(config, options);
+
+  if (!fs.existsSync(target)) {
     console.error(`Error: File not found: ${evalFile}`);
     process.exit(1);
   }
-
-  const config = options?.config ?? defaultConfig;
-  const indexPath = indexFile(config);
-  const outDir = config.ai?.outDir ?? '.manodx';
 
   if (!fs.existsSync(indexPath)) {
     console.error(`Error: Index not found at ${indexPath}`);
@@ -191,10 +209,10 @@ export async function runAiEval(evalFile: string, options?: AiCommandOptions): P
 
   let cases: EvalCase[];
   try {
-    const content = fs.readFileSync(evalFile, 'utf-8');
+    const content = fs.readFileSync(target, 'utf-8');
     cases = JSON.parse(content) as EvalCase[];
-  } catch (err) {
-    console.error(`Error: Failed to parse ${evalFile}`);
+  } catch {
+    console.error(`Error: Failed to parse ${target}`);
     process.exit(1);
   }
 

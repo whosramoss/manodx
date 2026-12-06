@@ -15,8 +15,8 @@ import {
   resolveStyleCss,
 } from '../loader/package-paths';
 import { generateHtmlShell } from './html-shell';
-import type { ManodxConfig } from '../config/types';
-import { defaultConfig } from '../config/types';
+import { loadProjectConfig } from '../config/load-config';
+import { resolveInside } from '../config/paths';
 
 export interface DevServerOptions {
   root: string;
@@ -43,34 +43,9 @@ function notifyReload(): void {
   }
 }
 
-async function loadConfig(configPath: string): Promise<ManodxConfig> {
-  if (!fs.existsSync(configPath)) {
-    return defaultConfig;
-  }
-
-  try {
-    const configUrl = `file://${configPath.replace(/\\/g, '/')}`;
-    const configModule = await import(configUrl);
-    return configModule.default ?? defaultConfig;
-  } catch {
-    const code = fs.readFileSync(configPath, 'utf-8');
-
-    const titleMatch = code.match(/title:\s*['"]([^'"]+)['"]/);
-    const descMatch = code.match(/description:\s*['"]([^'"]+)['"]/);
-
-    return {
-      ...defaultConfig,
-      title: titleMatch?.[1] ?? defaultConfig.title,
-      description: descMatch?.[1] ?? defaultConfig.description,
-    };
-  }
-}
-
 export function createDevServer(options: DevServerOptions): http.Server {
   const { root, port = 4554, configPath = 'manodx.config.ts' } = options;
   const packageRoot = getPackageRoot();
-  const fullConfigPath = path.resolve(root, configPath);
-  const contentDir = path.resolve(root, defaultConfig.contentDir);
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`);
@@ -90,7 +65,7 @@ export function createDevServer(options: DevServerOptions): http.Server {
       }
 
       if (pathname === '/' || pathname === '/index.html') {
-        const config = await loadConfig(fullConfigPath);
+        const config = await loadProjectConfig(root, configPath);
         const html = generateHtmlShell({
           config,
           fonts: [
@@ -107,8 +82,8 @@ export function createDevServer(options: DevServerOptions): http.Server {
         const endpoint = pathname.replace('/__manodx/', '');
 
         if (endpoint === 'content.json') {
-          const config = await loadConfig(fullConfigPath);
-          const dir = path.resolve(root, config.contentDir);
+          const config = await loadProjectConfig(root, configPath);
+          const dir = resolveInside(root, config.contentDir);
           const content = loadContentDir(dir);
           res.writeHead(200, { 'Content-Type': MIME_TYPES['.json'] });
           res.end(JSON.stringify(content));
@@ -116,7 +91,7 @@ export function createDevServer(options: DevServerOptions): http.Server {
         }
 
         if (endpoint === 'config.js') {
-          const config = await loadConfig(fullConfigPath);
+          const config = await loadProjectConfig(root, configPath);
           const js = `export default ${JSON.stringify(config)};`;
           res.writeHead(200, { 'Content-Type': MIME_TYPES['.js'] });
           res.end(js);
@@ -194,31 +169,41 @@ export function createDevServer(options: DevServerOptions): http.Server {
     }
   });
 
-  const watchDirs = [contentDir, root];
-  for (const dir of watchDirs) {
-    if (fs.existsSync(dir)) {
-      fs.watch(dir, { recursive: true }, (event, filename) => {
-        if (filename && !filename.includes('node_modules')) {
-          console.log(`[manodx] ${event}: ${filename}`);
-          notifyReload();
-        }
-      });
-    }
-  }
-
   return server;
+}
+
+function watchProject(root: string, contentDir: string): void {
+  for (const dir of [contentDir, root]) {
+    if (!fs.existsSync(dir)) continue;
+    fs.watch(dir, { recursive: true }, (event, filename) => {
+      if (filename && !filename.includes('node_modules')) {
+        console.log(`[manodx] ${event}: ${filename}`);
+        notifyReload();
+      }
+    });
+  }
 }
 
 export function startDevServer(options: DevServerOptions): void {
   const port = options.port ?? 4554;
-  const server = createDevServer(options);
+  const configPath = options.configPath ?? 'manodx.config.ts';
 
-  server.listen(port, () => {
-    console.log(`
+  void (async () => {
+    const config = await loadProjectConfig(options.root, configPath);
+    const contentDir = resolveInside(options.root, config.contentDir);
+    const server = createDevServer(options);
+    watchProject(options.root, contentDir);
+    server.listen(port, () => {
+      console.log(`
   manodx dev server running at:
 
     ➜  Local:   http://localhost:${port}/
     ➜  press Ctrl+C to stop
 `);
+    });
+  })().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[manodx] ${message}`);
+    process.exit(1);
   });
 }
