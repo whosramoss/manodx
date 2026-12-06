@@ -8,7 +8,7 @@ import type {
   SourcePosition,
 } from './types';
 
-const MAX_QUESTION_CHARS = 2000;
+import { MAX_QUESTION_CHARS } from './limits';
 
 export function parseKnowledgeIndex(value: unknown): KnowledgeIndex {
   if (!isRecord(value)) {

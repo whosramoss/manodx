@@ -7,6 +7,7 @@ import type { KnowledgeProvider, ProviderId } from './provider';
 import { OpenAIProvider, AnthropicProvider, GeminiProvider, OllamaProvider } from './provider';
 import type { SectionSummary, SourcePosition } from './types';
 import { untrustedBlock } from './ground';
+import { MAX_DOCUMENT_CHARS } from './limits';
 
 export function createProvider(id: ProviderId, model?: string): KnowledgeProvider {
   switch (id) {
@@ -40,11 +41,24 @@ function promptWithData(instructions: string, data: string): string {
   ].join('\n\n');
 }
 
+function readDocument(filePath: string): string {
+  const stat = fs.statSync(filePath);
+  if (stat.size > MAX_DOCUMENT_CHARS) {
+    throw new Error(`Document exceeds ${MAX_DOCUMENT_CHARS} characters`);
+  }
+
+  const content = fs.readFileSync(filePath, 'utf-8');
+  if (content.length > MAX_DOCUMENT_CHARS) {
+    throw new Error(`Document exceeds ${MAX_DOCUMENT_CHARS} characters`);
+  }
+  return content;
+}
+
 export async function* summarize(
   filePath: string,
   provider?: KnowledgeProvider
 ): AsyncIterable<string> {
-  const content = fs.readFileSync(filePath, 'utf-8');
+  const content = readDocument(filePath);
 
   const frontMatter = new FrontMatterParser();
   const { content: markdown } = frontMatter.parse(content);
@@ -168,7 +182,7 @@ export async function summarizeSections(
   filePath: string,
   provider?: KnowledgeProvider
 ): Promise<SectionSummary[]> {
-  const content = fs.readFileSync(filePath, 'utf-8');
+  const content = readDocument(filePath);
 
   const frontMatter = new FrontMatterParser();
   const { content: markdown } = frontMatter.parse(content);
@@ -177,6 +191,10 @@ export async function summarizeSections(
   const summaries: SectionSummary[] = [];
 
   for (const section of sections) {
+    if (section.content.length > MAX_DOCUMENT_CHARS) {
+      throw new Error(`Section exceeds ${MAX_DOCUMENT_CHARS} characters`);
+    }
+
     let summary: string;
 
     if (!provider) {

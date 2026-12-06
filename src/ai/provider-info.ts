@@ -17,15 +17,38 @@ export function defaultModel(id: ProviderId): string {
   return DEFAULT_MODELS[id];
 }
 
+const BLOCKED_OLLAMA_HOSTS = new Set([
+  '169.254.169.254',
+  'metadata.google.internal',
+]);
+
+export function resolveOllamaHost(
+  raw = process.env.OLLAMA_HOST ?? 'http://localhost:11434',
+): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('Invalid OLLAMA_HOST');
+  }
+
+  const hostname = url.hostname.replace(/\.$/, '').toLowerCase();
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    hostname.length === 0 ||
+    url.username.length > 0 ||
+    url.password.length > 0 ||
+    BLOCKED_OLLAMA_HOSTS.has(hostname)
+  ) {
+    throw new Error('Invalid OLLAMA_HOST');
+  }
+
+  return url.origin;
+}
+
 export function providerHost(id: ProviderId): string {
   if (id !== 'ollama') return PROVIDER_HOSTS[id];
-
-  const raw = process.env.OLLAMA_HOST ?? 'http://localhost:11434';
-  try {
-    return new URL(raw).host;
-  } catch {
-    return 'localhost:11434';
-  }
+  return new URL(resolveOllamaHost()).host;
 }
 
 export function logProvider(id: ProviderId, model?: string): void {

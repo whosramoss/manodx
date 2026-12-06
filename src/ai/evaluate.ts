@@ -1,6 +1,7 @@
 import type { KnowledgeIndex, EvalCase, EvalCaseResult, EvalReport } from './types';
 import type { KnowledgeProvider } from './provider';
 import { search, hybridSearch, hasEmbeddings } from './search';
+import { MAX_QUESTION_CHARS } from './limits';
 
 export interface EvaluateOptions {
   limit?: number;
@@ -42,6 +43,9 @@ export async function evaluate(
   }
 
   for (const evalCase of cases) {
+    if (evalCase.question.length > MAX_QUESTION_CHARS) {
+      throw new Error(`Question exceeds ${MAX_QUESTION_CHARS} characters`);
+    }
     if (!evalCase.expectedFiles?.length && !evalCase.expectedHeadings?.length) {
       throw new Error(
         `Invalid case: "${evalCase.question}" must have expectedFiles or expectedHeadings`

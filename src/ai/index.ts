@@ -54,5 +54,12 @@ export {
 export type { QueryResult, QueryOptions, ConversationTurn } from './query';
 export { query, queryStream, queryWithHistory } from './query';
 export { groundAnswer } from './ground';
+export {
+  REQUEST_TIMEOUT_MS,
+  MAX_DOCUMENT_CHARS,
+  MAX_CHUNKS,
+  MAX_BATCH_CHARS,
+  MAX_QUESTION_CHARS,
+} from './limits';
 
 export { evaluate, type EvaluateOptions } from './evaluate';

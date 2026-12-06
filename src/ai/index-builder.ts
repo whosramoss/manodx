@@ -13,6 +13,7 @@ import { resolveInside } from '../config/paths';
 import type { KnowledgeProvider } from './provider';
 import { parseKnowledgeIndex } from './schema';
 import { writeAtomic } from './write-atomic';
+import { MAX_BATCH_CHARS, MAX_CHUNKS } from './limits';
 
 export interface BuildIndexOptions {
   root?: string;
@@ -24,6 +25,33 @@ export interface BuildIndexOptions {
 
 const EMBED_BATCH_SIZE = 64;
 
+function embeddingBatches<T extends { text: string }>(chunks: T[]): T[][] {
+  const batches: T[][] = [];
+  let batch: T[] = [];
+  let chars = 0;
+
+  const flush = () => {
+    if (batch.length === 0) return;
+    batches.push(batch);
+    batch = [];
+    chars = 0;
+  };
+
+  for (const chunk of chunks) {
+    if (chunk.text.length > MAX_BATCH_CHARS) {
+      throw new Error(`Embedding batch exceeds ${MAX_BATCH_CHARS} characters`);
+    }
+    if (batch.length === EMBED_BATCH_SIZE || chars + chunk.text.length > MAX_BATCH_CHARS) {
+      flush();
+    }
+    batch.push(chunk);
+    chars += chunk.text.length;
+  }
+
+  flush();
+  return batches;
+}
+
 async function computeEmbeddings(
   chunks: Array<SemanticChunk & { embedding?: number[] }>,
   provider: KnowledgeProvider
@@ -33,12 +61,12 @@ async function computeEmbeddings(
     return;
   }
 
+  const batches = embeddingBatches(chunks);
   console.log(`[manodx] Computing embeddings for ${chunks.length} chunks...`);
+  let embedded = 0;
 
-  for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
-    const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
-    const texts = batch.map((c) => c.text);
-
+  for (const batch of batches) {
+    const texts = batch.map((chunk) => chunk.text);
     const embeddings = await provider.embed(texts);
 
     if (embeddings.length !== batch.length) {
@@ -51,7 +79,8 @@ async function computeEmbeddings(
       batch[j].embedding = embeddings[j];
     }
 
-    console.log(`[manodx] Embedded ${Math.min(i + EMBED_BATCH_SIZE, chunks.length)}/${chunks.length} chunks`);
+    embedded += batch.length;
+    console.log(`[manodx] Embedded ${embedded}/${chunks.length} chunks`);
   }
 }
 
@@ -150,6 +179,10 @@ export async function buildIndex(options: BuildIndexOptions = {}): Promise<Knowl
       metadata,
       sectionSummaries,
     });
+  }
+
+  if (allChunks.length > MAX_CHUNKS) {
+    throw new Error(`Index exceeds ${MAX_CHUNKS} chunks`);
   }
 
   if (options.provider) {

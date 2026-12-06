@@ -2,6 +2,7 @@ import type { KnowledgeIndex, SemanticChunk } from './types';
 import type { KnowledgeProvider } from './provider';
 import { search, hybridSearch, hasEmbeddings, type SearchOptions, type SearchResult } from './search';
 import { breakClosingSentinel, CONTEXT_END, CONTEXT_START, groundAnswer } from './ground';
+import { MAX_QUESTION_CHARS } from './limits';
 
 export interface QueryResult {
   answer: string;
@@ -122,12 +123,19 @@ async function collectAnswer(provider: KnowledgeProvider, prompt: string): Promi
   return answer;
 }
 
+function assertQuestion(question: string): void {
+  if (question.length > MAX_QUESTION_CHARS) {
+    throw new Error(`Question exceeds ${MAX_QUESTION_CHARS} characters`);
+  }
+}
+
 export async function query(
   index: KnowledgeIndex,
   question: string,
   provider?: KnowledgeProvider,
   options: QueryOptions = {}
 ): Promise<QueryResult> {
+  assertQuestion(question);
   const {
     includeAnswer = true,
     maxContextLength = 8000,
@@ -171,6 +179,7 @@ export async function* queryStream(
   provider: KnowledgeProvider,
   options: QueryOptions = {}
 ): AsyncIterable<{ type: 'token' | 'sources'; data: string | SemanticChunk[] }> {
+  assertQuestion(question);
   const {
     maxContextLength = 8000,
     systemPrompt = DEFAULT_PROMPT,

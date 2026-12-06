@@ -1,6 +1,6 @@
 import { fetchProvider } from './http';
 import { assertGeminiModel, assertModelName } from './model-name';
-import { defaultModel } from './provider-info';
+import { defaultModel, resolveOllamaHost } from './provider-info';
 
 export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'ollama';
 
@@ -256,7 +256,7 @@ export class OllamaProvider implements KnowledgeProvider {
   private model: string;
   
   constructor(model?: string) {
-    this.host = process.env.OLLAMA_HOST ?? 'http://localhost:11434';
+    this.host = resolveOllamaHost();
     this.model = model ?? defaultModel('ollama');
     assertModelName(this.model);
   }
