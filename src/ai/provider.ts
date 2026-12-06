@@ -1,5 +1,6 @@
 import { embeddingsInOrder, type EmbeddingItem } from './embeddings';
 import { fetchProvider } from './http';
+import { readGeminiStream, readJsonLines, readSseStream } from './stream';
 import { assertGeminiModel, assertModelName } from './model-name';
 import { defaultModel, resolveOllamaHost } from './provider-info';
 
@@ -44,30 +45,10 @@ export class OpenAIProvider implements KnowledgeProvider {
       throw new Error(`OpenAI API error: ${response.status}`);
     }
     
-    const reader = response.body?.getReader();
-    if (!reader) return;
-    
-    const decoder = new TextDecoder();
-    let buffer = '';
-    
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      
-      for (const line of lines) {
-        if (line.startsWith('data: ') && line !== 'data: [DONE]') {
-          try {
-            const data = JSON.parse(line.slice(6));
-            const content = data.choices?.[0]?.delta?.content;
-            if (content) yield content;
-          } catch {}
-        }
-      }
-    }
+    yield* readSseStream(response, (data) => {
+      const content = (data as { choices?: Array<{ delta?: { content?: unknown } }> }).choices?.[0]?.delta?.content;
+      return typeof content === 'string' ? content : undefined;
+    });
   }
   
   async embed(texts: string[]): Promise<number[][]> {
@@ -130,32 +111,12 @@ export class AnthropicProvider implements KnowledgeProvider {
       throw new Error(`Anthropic API error: ${response.status}`);
     }
     
-    const reader = response.body?.getReader();
-    if (!reader) return;
-    
-    const decoder = new TextDecoder();
-    let buffer = '';
-    
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          try {
-            const data = JSON.parse(line.slice(6));
-            if (data.type === 'content_block_delta') {
-              const text = data.delta?.text;
-              if (text) yield text;
-            }
-          } catch {}
-        }
-      }
-    }
+    yield* readSseStream(response, (data) => {
+      if (!data || typeof data !== 'object') return undefined;
+      const event = data as { type?: unknown; delta?: { text?: unknown } };
+      if (event.type !== 'content_block_delta') return undefined;
+      return typeof event.delta?.text === 'string' ? event.delta.text : undefined;
+    });
   }
 }
 
@@ -198,29 +159,7 @@ export class GeminiProvider implements KnowledgeProvider {
       throw new Error(`Gemini API error: ${response.status}`);
     }
     
-    const reader = response.body?.getReader();
-    if (!reader) return;
-    
-    const decoder = new TextDecoder();
-    let buffer = '';
-    
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-
-      try {
-        const data = JSON.parse(buffer);
-        if (Array.isArray(data)) {
-          for (const item of data) {
-            const text = item.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) yield text;
-          }
-          buffer = '';
-        }
-      } catch {}
-    }
+    yield* readGeminiStream(response);
   }
   
   async embed(texts: string[]): Promise<number[][]> {
@@ -284,29 +223,10 @@ export class OllamaProvider implements KnowledgeProvider {
       throw new Error(`Ollama API error: ${response.status}`);
     }
     
-    const reader = response.body?.getReader();
-    if (!reader) return;
-    
-    const decoder = new TextDecoder();
-    let buffer = '';
-    
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      
-      for (const line of lines) {
-        if (line.trim()) {
-          try {
-            const data = JSON.parse(line);
-            if (data.response) yield data.response;
-          } catch {}
-        }
-      }
-    }
+    yield* readJsonLines(response, (data) => {
+      const text = (data as { response?: unknown }).response;
+      return typeof text === 'string' ? text : undefined;
+    });
   }
   
   async embed(texts: string[]): Promise<number[][]> {

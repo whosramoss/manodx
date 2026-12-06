@@ -54,6 +54,7 @@ export {
 export type { QueryResult, QueryOptions, ConversationTurn } from './query';
 export { query, queryStream, queryWithHistory } from './query';
 export { groundAnswer } from './ground';
+export { ProviderStreamError } from './stream';
 export {
   REQUEST_TIMEOUT_MS,
   MAX_DOCUMENT_CHARS,
