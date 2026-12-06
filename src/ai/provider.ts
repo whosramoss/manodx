@@ -1,3 +1,4 @@
+import { embeddingsInOrder, type EmbeddingItem } from './embeddings';
 import { fetchProvider } from './http';
 import { assertGeminiModel, assertModelName } from './model-name';
 import { defaultModel, resolveOllamaHost } from './provider-info';
@@ -86,8 +87,11 @@ export class OpenAIProvider implements KnowledgeProvider {
       throw new Error(`OpenAI API error: ${response.status}`);
     }
     
-    const data = await response.json() as { data: Array<{ embedding: number[] }> };
-    return data.data.map((d) => d.embedding);
+    const data = await response.json() as { data?: EmbeddingItem[] };
+    if (!Array.isArray(data.data)) {
+      throw new Error('Embedding index missing or repeated');
+    }
+    return embeddingsInOrder(data.data, texts.length);
   }
 }
 
@@ -242,8 +246,12 @@ export class GeminiProvider implements KnowledgeProvider {
         throw new Error(`Gemini API error: ${response.status}`);
       }
       
-      const data = await response.json() as { embedding: { values: number[] } };
-      results.push(data.embedding.values);
+      const data = await response.json() as { embedding?: { values?: number[] } };
+      const values = data.embedding?.values;
+      if (!Array.isArray(values) || values.length === 0) {
+        throw new Error('Gemini embedding missing');
+      }
+      results.push(values);
     }
     
     return results;
@@ -318,7 +326,10 @@ export class OllamaProvider implements KnowledgeProvider {
         throw new Error(`Ollama API error: ${response.status}`);
       }
       
-      const data = await response.json() as { embedding: number[] };
+      const data = await response.json() as { embedding?: number[] };
+      if (!Array.isArray(data.embedding) || data.embedding.length === 0) {
+        throw new Error('Ollama embedding missing');
+      }
       results.push(data.embedding);
     }
     
