@@ -4,6 +4,7 @@ export interface AiConfig {
   provider?: 'openai' | 'anthropic' | 'gemini' | 'ollama';
   model?: string;
   outDir?: string;
+  storeText?: boolean;
 }
 
 export interface ManodxConfig {

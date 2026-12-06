@@ -42,22 +42,7 @@ export async function exportIndex(
 function exportRag(index: KnowledgeIndex, outDir: string): string {
   const outputPath = path.join(outDir, 'chunks.jsonl');
   
-  const lines = index.chunks.map((chunk) => {
-    const ragChunk: Record<string, unknown> = {
-      id: chunk.id,
-      file: chunk.file,
-      route: chunk.route,
-      heading: chunk.headingPath.join(' > '),
-      text: chunk.text,
-      lines: `${chunk.position.startLine}-${chunk.position.endLine}`,
-    };
-
-    if (chunk.embedding && chunk.embedding.length > 0) {
-      ragChunk.embedding = chunk.embedding;
-    }
-
-    return JSON.stringify(ragChunk);
-  });
+  const lines = index.chunks.map((chunk) => JSON.stringify(ragRecord(chunk)));
   
   writeAtomic(outputPath, lines.join('\n'));
 
@@ -70,6 +55,29 @@ function exportRag(index: KnowledgeIndex, outDir: string): string {
   }
   
   return outputPath;
+}
+
+function ragRecord(chunk: SemanticChunk & { embedding?: number[] }): Record<string, unknown> {
+  if (typeof chunk.text !== 'string') {
+    return {
+      id: chunk.id,
+      file: chunk.file,
+      route: chunk.route,
+      headingPath: chunk.headingPath,
+      position: chunk.position,
+      ...(chunk.embedding && chunk.embedding.length > 0 ? { embedding: chunk.embedding } : {}),
+    };
+  }
+
+  return {
+    id: chunk.id,
+    file: chunk.file,
+    route: chunk.route,
+    heading: chunk.headingPath.join(' > '),
+    text: chunk.text,
+    lines: `${chunk.position.startLine}-${chunk.position.endLine}`,
+    ...(chunk.embedding && chunk.embedding.length > 0 ? { embedding: chunk.embedding } : {}),
+  };
 }
 
 function exportLlms(index: KnowledgeIndex, outDir: string, options: ExportOptions): string {
@@ -179,7 +187,7 @@ function exportMarkdown(index: KnowledgeIndex, outDir: string): string {
 
   for (const [file, chunks] of chunksByFile) {
     chunks.sort((a, b) => a.position.startLine - b.position.startLine);
-    const content = chunks.map((c) => c.text).join('\n\n');
+    const content = chunks.map((chunk) => chunk.text ?? '').join('\n\n');
     writes.push({
       outputPath: markdownOutput(markdownDir, file),
       content,

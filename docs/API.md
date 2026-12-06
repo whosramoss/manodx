@@ -418,6 +418,7 @@ interface AiConfig {
   provider?: "openai" | "anthropic" | "gemini" | "ollama";
   model?: string;
   outDir?: string; // Default: ".manodx"
+  storeText?: boolean; // Default: true
 }
 
 interface ManodxConfig {
@@ -431,7 +432,7 @@ interface ManodxConfig {
 }
 ```
 
-`ai` is optional. Indexing, chunking, metadata, lexical search, and extractive summaries run without it. A provider is used only when `ai.provider` is set and the matching environment variable exists.
+`ai` is optional. Indexing, chunking, metadata, lexical search, and extractive summaries run without it. A provider is used only when `ai.provider` is set and the matching environment variable exists. `.manodx/` is a local artifact: it contains the chunk text and, when present, the embeddings. `manodx build` writes only `dist/` and does not copy `.manodx/`. `ai.outDir` cannot be `dist/`, the content directory, or a folder inside either of them. `storeText: false` keeps `id`, `file`, `route`, `headingPath`, `position`, and `embedding`, and omits `text`.
 
 | Provider | Environment variable | Default model | Embeddings |
 |----------|----------------------|---------------|------------|
@@ -1013,6 +1014,7 @@ interface BuildIndexOptions {
   dir?: string; // Default: "app"
   outDir?: string; // Default: ".manodx"
   chunkOptions?: ChunkOptions;
+  storeText?: boolean; // Default: true. false omits chunk text from index.json
 }
 
 function buildIndex(options?: BuildIndexOptions): Promise<KnowledgeIndex>;
@@ -1084,7 +1086,7 @@ The returned string is the path that was written.
 
 | Format | File | Contents |
 |--------|------|----------|
-| `rag` | `chunks.jsonl` | One JSON object per chunk: `id`, `file`, `route`, `heading` (`headingPath` joined with ` > `), `text`, `lines` (`start-end`) |
+| `rag` | `chunks.jsonl` | One JSON object per chunk: `id`, `file`, `route`, `heading` (`headingPath` joined with ` > `), `text`, `lines` (`start-end`). An index built with `storeText: false` omits `text` and keeps `headingPath`, `position`, and `embedding` |
 | `llms` | `llms.txt` | Site title, description, one section per document, then topics grouped by category |
 | `agent` | `agent.json` | `version`, `generatedAt`, and per document: `route`, `title`, `summary`, `category`, `tags`, `topics`, `entities` |
 | `markdown` | `markdown/` | One `{name}.normalized.md` per source file, chunks joined in source order |

@@ -9,7 +9,7 @@ import type { KnowledgeIndex, IndexedDocument, SemanticChunk, SectionSummary } f
 import { chunkDocument, type ChunkOptions } from './chunk';
 import { extractMetadata } from './metadata';
 import { defaultConfig } from '../config/types';
-import { resolveInside } from '../config/paths';
+import { assertKnowledgeOutDir, resolveInside } from '../config/paths';
 import type { KnowledgeProvider } from './provider';
 import { parseKnowledgeIndex } from './schema';
 import { writeAtomic } from './write-atomic';
@@ -21,11 +21,12 @@ export interface BuildIndexOptions {
   outDir?: string;
   chunkOptions?: ChunkOptions;
   provider?: KnowledgeProvider;
+  storeText?: boolean;
 }
 
 const EMBED_BATCH_SIZE = 64;
 
-function embeddingBatches<T extends { text: string }>(chunks: T[]): T[][] {
+function embeddingBatches<T extends { text?: string }>(chunks: T[]): T[][] {
   const batches: T[][] = [];
   let batch: T[] = [];
   let chars = 0;
@@ -38,14 +39,15 @@ function embeddingBatches<T extends { text: string }>(chunks: T[]): T[][] {
   };
 
   for (const chunk of chunks) {
-    if (chunk.text.length > MAX_BATCH_CHARS) {
+    const length = chunk.text?.length ?? 0;
+    if (length > MAX_BATCH_CHARS) {
       throw new Error(`Embedding batch exceeds ${MAX_BATCH_CHARS} characters`);
     }
-    if (batch.length === EMBED_BATCH_SIZE || chars + chunk.text.length > MAX_BATCH_CHARS) {
+    if (batch.length === EMBED_BATCH_SIZE || chars + length > MAX_BATCH_CHARS) {
       flush();
     }
     batch.push(chunk);
-    chars += chunk.text.length;
+    chars += length;
   }
 
   flush();
@@ -66,7 +68,7 @@ async function computeEmbeddings(
   let embedded = 0;
 
   for (const batch of batches) {
-    const texts = batch.map((chunk) => chunk.text);
+    const texts = batch.map((chunk) => chunk.text ?? '');
     const embeddings = await provider.embed(texts);
 
     if (embeddings.length !== batch.length) {
@@ -109,7 +111,7 @@ function extractSectionSummaries(
 
     const first = sectionChunks[0];
     const last = sectionChunks[sectionChunks.length - 1];
-    const text = sectionChunks.map((c) => c.text).join('\n\n');
+    const text = sectionChunks.map((chunk) => chunk.text ?? '').join('\n\n');
     const summary = extractFirstParagraph(text);
 
     summaries.push({
@@ -143,7 +145,7 @@ function extractFirstParagraph(text: string): string {
 export async function buildIndex(options: BuildIndexOptions = {}): Promise<KnowledgeIndex> {
   const root = options.root ?? process.cwd();
   const dir = resolveInside(root, options.dir ?? defaultConfig.contentDir);
-  const outDir = resolveInside(root, options.outDir ?? '.manodx');
+  const outDir = assertKnowledgeOutDir(root, options.outDir ?? '.manodx', dir);
 
   const rawContent = loadContentDir(dir);
 
@@ -193,13 +195,19 @@ export async function buildIndex(options: BuildIndexOptions = {}): Promise<Knowl
     version: 1,
     generatedAt: new Date().toISOString(),
     documents: indexedDocs,
-    chunks: allChunks,
+    chunks: options.storeText === false ? allChunks.map(chunkWithoutText) : allChunks,
   };
 
   const indexPath = path.join(outDir, 'index.json');
   writeAtomic(indexPath, JSON.stringify(index, null, 2));
 
   return index;
+}
+
+function chunkWithoutText<T extends { text?: string }>(chunk: T): Omit<T, 'text'> {
+  const stored = { ...chunk };
+  delete stored.text;
+  return stored;
 }
 
 const MAX_INDEX_BYTES = 32 * 1024 * 1024;

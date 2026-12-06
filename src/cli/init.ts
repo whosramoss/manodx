@@ -80,6 +80,7 @@ function getPackageJsonTemplate(): string {
 
 const GITIGNORE_TEMPLATE = `node_modules
 dist
+.manodx
 .DS_Store
 `;
 

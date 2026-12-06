@@ -8,7 +8,7 @@ export interface SemanticChunk {
   file: string;
   route: string;
   headingPath: string[];
-  text: string;
+  text?: string;
   position: SourcePosition;
 }
 

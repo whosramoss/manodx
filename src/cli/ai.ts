@@ -9,7 +9,7 @@ import { parseEvalCases } from '../ai/schema';
 import { writeAtomic } from '../ai/write-atomic';
 import type { ManodxConfig } from '../config/types';
 import { defaultConfig } from '../config/types';
-import { resolveInside } from '../config/paths';
+import { assertKnowledgeOutDir, resolveInside } from '../config/paths';
 import { logProvider } from '../ai/provider-info';
 
 export interface AiCommandOptions {
@@ -58,7 +58,7 @@ function providerFrom(config: ManodxConfig) {
 function locations(config: ManodxConfig, options?: AiCommandOptions, dir?: string) {
   const root = options?.root ?? process.cwd();
   const contentDir = resolveInside(root, dir ?? config.contentDir);
-  const outDir = resolveInside(root, config.ai?.outDir ?? '.manodx');
+  const outDir = assertKnowledgeOutDir(root, config.ai?.outDir ?? '.manodx', contentDir);
   return {
     root,
     contentDir,
@@ -79,6 +79,7 @@ export async function runAiIndex(dir?: string, options?: AiCommandOptions): Prom
     dir: contentDir,
     outDir,
     provider,
+    storeText: config.ai?.storeText,
   });
   
   console.log(`[manodx] Index complete!`);
@@ -138,7 +139,7 @@ export async function runAiExport(format: ExportFormat, options?: AiCommandOptio
   const { root, contentDir, outDir, indexPath } = locations(config, options);
   if (!fs.existsSync(indexPath)) {
     console.log('[manodx] Index not found, building...');
-    await buildIndex({ root, dir: contentDir, outDir });
+    await buildIndex({ root, dir: contentDir, outDir, storeText: config.ai?.storeText });
   }
 
   const index = await loadIndex(indexPath);
@@ -166,6 +167,7 @@ export async function runAiQuery(question: string, options?: AiCommandOptions): 
       dir: contentDir,
       outDir,
       provider,
+      storeText: config.ai?.storeText,
     });
   }
 

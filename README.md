@@ -83,7 +83,7 @@ export default {
 
 ## AI knowledge
 
-`init`, `dev`, `build`, and `preview` stay as they are. `manodx build` writes the static site to `dist/` and leaves `.manodx/` untouched. The knowledge API loads from `manodx/ai`, separate from the `manodx` entry.
+`init`, `dev`, `build`, and `preview` stay as they are. `.manodx/` is a local artifact: it contains the chunk text and, when embeddings were computed, the vectors. `manodx build` writes only `dist/` and does not copy `.manodx/`. The knowledge API loads from `manodx/ai`, separate from the `manodx` entry.
 
 ### AI commands
 

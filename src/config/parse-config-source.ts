@@ -16,7 +16,7 @@ import { defaultConfig } from './types';
 
 const PROVIDERS = ['openai', 'anthropic', 'gemini', 'ollama'] as const;
 const TOP_LEVEL = new Set(['title', 'description', 'contentDir']);
-const AI_KEYS = new Set(['provider', 'model', 'outDir']);
+const AI_KEYS = new Set(['provider', 'model', 'outDir', 'storeText']);
 
 export interface ParsedProjectConfig {
   config: ManodxConfig;
@@ -30,6 +30,7 @@ interface Fields {
   provider?: string;
   model?: string;
   outDir?: string;
+  storeText?: boolean;
 }
 
 export function parseConfigSource(code: string): ParsedProjectConfig {
@@ -90,6 +91,11 @@ export function sanitizeAi(
     else warnings.push('ai.outDir is not a string; using the default.');
   }
 
+  if (ai.storeText !== undefined) {
+    if (typeof ai.storeText === 'boolean') next.storeText = ai.storeText;
+    else warnings.push('ai.storeText is not a boolean; using the default.');
+  }
+
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
@@ -99,6 +105,7 @@ function aiFromFields(fields: Fields, warnings: string[]): AiConfig | undefined 
       provider: fields.provider as AiConfig['provider'],
       model: fields.model,
       outDir: fields.outDir,
+      storeText: fields.storeText,
     },
     warnings,
   );
@@ -113,7 +120,7 @@ function collectFields(source: string, warnings: string[]): Fields {
       return;
     }
     if (!TOP_LEVEL.has(key)) return;
-    assignLiteral(fields, key as keyof Fields, source, valueAt, warnings, key);
+    assignLiteral(fields, key as Exclude<keyof Fields, 'storeText'>, source, valueAt, warnings, key);
   });
 
   return fields;
@@ -133,19 +140,36 @@ function readAiBlock(
     fields.provider = undefined;
     fields.model = undefined;
     fields.outDir = undefined;
+    fields.storeText = undefined;
     return;
   }
 
   const block = sliceBraces(source, at);
   walkProperties(block, (key, nestedAt) => {
     if (!AI_KEYS.has(key)) return;
-    assignLiteral(fields, key as keyof Fields, block, nestedAt, warnings, `ai.${key}`);
+    if (key === 'storeText') {
+      const parsed = readBooleanLiteral(block, nestedAt);
+      if (parsed === undefined) {
+        fields.storeText = undefined;
+        warnings.push('ai.storeText is not a boolean; using the default.');
+        return;
+      }
+      fields.storeText = parsed;
+      return;
+    }
+    assignLiteral(fields, key as Exclude<keyof Fields, 'storeText'>, block, nestedAt, warnings, `ai.${key}`);
   });
+}
+
+function readBooleanLiteral(source: string, valueAt: number): boolean | undefined {
+  if (matchesWord(source, valueAt, 'true')) return true;
+  if (matchesWord(source, valueAt, 'false')) return false;
+  return undefined;
 }
 
 function assignLiteral(
   fields: Fields,
-  key: keyof Fields,
+  key: Exclude<keyof Fields, 'storeText'>,
   source: string,
   valueAt: number,
   warnings: string[],

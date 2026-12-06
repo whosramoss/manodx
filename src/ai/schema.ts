@@ -140,7 +140,7 @@ function parseChunk(
     file: requireRelativeFile(value.file, `${label} file`),
     route: requireString(value.route, `${label} route`),
     headingPath: requireStringArray(value.headingPath, `${label} headingPath`),
-    text: requireString(value.text, `${label} text`),
+    ...(value.text !== undefined ? { text: requireString(value.text, `${label} text`) } : {}),
     position: requirePosition(value.position, label),
   };
 

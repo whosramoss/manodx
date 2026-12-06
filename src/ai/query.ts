@@ -44,7 +44,7 @@ function buildContext(
     const section = [
       breakClosingSentinel(chunk.id),
       `${breakClosingSentinel(chunk.file)}${heading ? ` (${breakClosingSentinel(heading)})` : ''}`,
-      breakClosingSentinel(chunk.text),
+      breakClosingSentinel(chunk.text ?? ''),
     ].join('\n');
 
     if (currentLength + section.length > maxLength) {

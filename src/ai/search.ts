@@ -141,6 +141,10 @@ function normalizeScores(scores: number[]): number[] {
 
 type IndexedChunk = KnowledgeIndex['chunks'][number];
 
+function hasChunkText(chunks: Array<{ text?: string }>): boolean {
+  return chunks.some((chunk) => typeof chunk.text === 'string' && chunk.text.length > 0);
+}
+
 function compiledFilePattern(filePattern: string | undefined): RegExp | undefined {
   if (filePattern === undefined) return undefined;
   return compileFilePattern(filePattern);
@@ -171,13 +175,18 @@ export function search(
     return [];
   }
 
+  if (!hasChunkText(chunks)) {
+    console.warn('[manodx] Index has no chunk text; lexical search is unavailable.');
+    return [];
+  }
+
   const queryTerms = tokenize(query);
 
   if (queryTerms.length === 0) {
     return [];
   }
 
-  const allDocTerms = chunks.map((c) => tokenize(c.text));
+  const allDocTerms = chunks.map((chunk) => tokenize(chunk.text ?? ''));
   const results: SearchResult[] = [];
 
   for (let i = 0; i < chunks.length; i++) {
@@ -189,7 +198,7 @@ export function search(
       results.push({
         chunk,
         score,
-        highlights: extractHighlights(chunk.text, queryTerms),
+        highlights: extractHighlights(chunk.text ?? '', queryTerms),
       });
     }
   }
@@ -250,7 +259,7 @@ export function hybridSearch(
   }
 
   const queryTerms = tokenize(queryText);
-  const allDocTerms = chunks.map((c) => tokenize(c.text));
+  const allDocTerms = chunks.map((chunk) => tokenize(chunk.text ?? ''));
 
   const bm25Scores: number[] = [];
   const cosineScores: number[] = [];
@@ -285,7 +294,7 @@ export function hybridSearch(
       results.push({
         chunk,
         score,
-        highlights: extractHighlights(chunk.text, queryTerms),
+        highlights: extractHighlights(chunk.text ?? '', queryTerms),
       });
     }
   }
