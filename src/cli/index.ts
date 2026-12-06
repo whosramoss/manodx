@@ -27,6 +27,9 @@ const { positionals, values } = parseArgs({
       type: 'boolean',
       short: 'h',
     },
+    sections: {
+      type: 'boolean',
+    },
   },
 });
 
@@ -105,6 +108,9 @@ async function main(): Promise<void> {
       const aiArgs = positionals.slice(1);
       if (values.format) {
         aiArgs.push('--format', values.format);
+      }
+      if (values.sections) {
+        aiArgs.push('--sections');
       }
       const config = await loadProjectConfig(root);
       await runAiCommand(aiArgs, { root, config });

@@ -111,7 +111,7 @@ export async function runAiSummarize(
   const provider = providerFrom(config);
   
   if (sections) {
-    console.log(`[manodx] Summarizing sections of ${target}...`);
+    console.log(`[manodx] Summarizing sections of ${file}...`);
 
     const sectionSummaries = await summarizeSections(target, provider);
     
@@ -124,7 +124,7 @@ export async function runAiSummarize(
     
     console.log('');
   } else {
-    console.log(`[manodx] Summarizing ${target}...`);
+    console.log(`[manodx] Summarizing ${file}...`);
 
     for await (const chunk of summarize(target, provider)) {
       process.stdout.write(chunk);

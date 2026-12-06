@@ -187,20 +187,20 @@ export function search(
   }
 
   const allDocTerms = chunks.map((chunk) => tokenize(chunk.text ?? ''));
+  const scores = allDocTerms.map((docTerms) => bm25Score(queryTerms, docTerms, allDocTerms));
+  const best = Math.max(...scores, 0);
   const results: SearchResult[] = [];
 
   for (let i = 0; i < chunks.length; i++) {
-    const chunk = chunks[i];
-    const docTerms = allDocTerms[i];
-    const score = bm25Score(queryTerms, docTerms, allDocTerms);
+    const score = scores[i];
+    const relative = best > 0 ? score / best : score;
+    if (relative < threshold) continue;
 
-    if (score >= threshold) {
-      results.push({
-        chunk,
-        score,
-        highlights: extractHighlights(chunk.text ?? '', queryTerms),
-      });
-    }
+    results.push({
+      chunk: chunks[i],
+      score,
+      highlights: extractHighlights(chunks[i].text ?? '', queryTerms),
+    });
   }
 
   results.sort((a, b) => b.score - a.score);

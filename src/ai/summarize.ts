@@ -170,7 +170,11 @@ function renderBlockToText(node: BlockNode): string {
     return '[table]';
   }
   if (node.type === 'component') {
-    return `[${node.name}]`;
+    const inner = node.children
+      .map((child) => renderBlockToText(child))
+      .filter((part) => part.trim())
+      .join('\n\n');
+    return inner || `[${node.name}]`;
   }
   if (node.type === 'thematicBreak') {
     return '---';

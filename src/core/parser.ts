@@ -40,70 +40,65 @@ export class MarkdownParser {
         continue;
       }
 
+      const start = i;
+      let node: BlockNode;
+      let next: number;
+      const component = /^<[A-Z]/.test(line.trim()) ? this.parseComponent(lines, i) : null;
+
       const fence = line.match(MarkdownParser.FENCE);
       if (fence) {
         const result = this.parseFence(lines, i, fence[2], fence[3]);
-        blocks.push(result.node);
-        i = result.next;
-        continue;
-      }
-
-      if (/^<[A-Z]/.test(line.trim())) {
-        const result = this.parseComponent(lines, i);
-        if (result) {
-          blocks.push(result.node);
-          i = result.next;
-          continue;
-        }
-      }
-
-      const heading = line.match(MarkdownParser.HEADING);
-      if (heading) {
-        blocks.push({
+        node = result.node;
+        next = result.next;
+      } else if (component) {
+        node = component.node;
+        next = component.next;
+      } else if (line.match(MarkdownParser.HEADING)) {
+        const heading = line.match(MarkdownParser.HEADING)!;
+        node = {
           type: 'heading',
           depth: heading[1].length,
           children: this.inline.parse(heading[2]),
-        });
-        i += 1;
-        continue;
-      }
-
-      if (MarkdownParser.THEMATIC_BREAK.test(line)) {
-        blocks.push({ type: 'thematicBreak' });
-        i += 1;
-        continue;
-      }
-
-      if (/^\s*>/.test(line)) {
+        };
+        next = i + 1;
+      } else if (MarkdownParser.THEMATIC_BREAK.test(line)) {
+        node = { type: 'thematicBreak' };
+        next = i + 1;
+      } else if (/^\s*>/.test(line)) {
         const result = this.parseBlockquote(lines, i);
-        blocks.push(result.node);
-        i = result.next;
-        continue;
-      }
-
-      if (this.isTableRow(line) && this.isTableSeparator(lines[i + 1] ?? '')) {
+        node = result.node;
+        next = result.next;
+      } else if (this.isTableRow(line) && this.isTableSeparator(lines[i + 1] ?? '')) {
         const result = this.parseTable(lines, i);
-        blocks.push(result.node);
-        i = result.next;
-        continue;
-      }
-
-      if (
+        node = result.node;
+        next = result.next;
+      } else if (
         MarkdownParser.UNORDERED.test(line) ||
         MarkdownParser.ORDERED.test(line)
       ) {
         const result = this.parseList(lines, i);
-        blocks.push(result.node);
-        i = result.next;
-        continue;
+        node = result.node;
+        next = result.next;
+      } else {
+        const result = this.parseParagraph(lines, i);
+        node = result.node;
+        next = result.next;
       }
 
-      const result = this.parseParagraph(lines, i);
-      blocks.push(result.node);
-      i = result.next;
+      if (next <= start) next = start + 1;
+      blocks.push(this.withPosition(node, start, next));
+      i = next;
     }
 
     return blocks;
+  }
+
+  private withPosition(node: BlockNode, start: number, next: number): BlockNode {
+    const end = Math.max(start, next - 1);
+    return {
+      ...node,
+      position: { startLine: start + 1, endLine: end + 1 },
+    };
   }
 
   private parseFence(
