@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
+  "version": "1.0",
+  "protocolVersion": "2025-06-18",
+  "name": "com.whosramoss/manodx",
+  "serverInfo": {
+    "name": "manodx",
+    "title": "manodx",
+    "version": "2.0.0"
+  },
+  "description": "Read the public manodx site pages and llms.txt.",
+  "websiteUrl": "https://manodx.whosramoss.com/",
+  "documentationUrl": "https://github.com/whosramoss/manodx/blob/main/docs/API.md",
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://manodx.whosramoss.com/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://manodx.whosramoss.com/mcp",
+      "supportedProtocolVersions": ["2025-06-18"]
+    }
+  ],
+  "capabilities": {
+    "tools": {},
+    "resources": {}
+  },
+  "authentication": {
+    "required": false
+  }
+}
