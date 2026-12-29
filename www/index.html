@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>manodx · Markdown becomes a site and a knowledge source</title>
+    <meta
+      name="description"
+      content="manodx publishes Markdown as a static site and turns the same material into an index for search, cited answers, export, and retrieval measurement."
+    />
+    <link rel="icon" href="assets/logo.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/index.css" />
+  </head>
+  <body>
+    <nav class="nav" aria-label="Primary">
+      <div class="nav-links">
+        <span class="nav-indicator"></span>
+        <button type="button" data-target="#product">Product</button>
+        <button type="button" data-target="#benefits">Benefits</button>
+        <button type="button" data-target="#flow">Flow</button>
+        <button type="button" data-target="#use">Use</button>
+      </div>
+      <button class="nav-start" type="button" data-start>Start</button>
+    </nav>
+
+    <button
+      class="menu-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="mobile-menu"
+    >
+      Menu
+    </button>
+    <div class="mobile-menu" id="mobile-menu">
+      <button type="button" data-target="#product">Product</button>
+      <button type="button" data-target="#benefits">Benefits</button>
+      <button type="button" data-target="#flow">Flow</button>
+      <button type="button" data-target="#use">Use</button>
+      <button type="button" data-start>Start</button>
+    </div>
+
+    <header class="hero">
+      <div class="hero-bar">
+        <a class="brand" href="#top" id="top">
+          <img class="logo" src="assets/logo.svg" alt="" />
+          manodx
+        </a>
+        <a
+          class="email-link rise"
+          href="https://github.com/whosramoss/manodx"
+          target="_blank"
+          rel="noopener noreferrer"
+          ><span>Github</span><span>Github</span></a
+        >
+      </div>
+      <img
+        class="hero-mark hero-mark-left"
+        src="assets/m.svg"
+        alt=""
+        aria-hidden="true"
+      />
+      <img
+        class="hero-mark hero-mark-right"
+        src="assets/m.svg"
+        alt=""
+        aria-hidden="true"
+      />
+      <h1 class="hero-title">
+        <span
+          ><span style="--i: 0"
+            >Markdown becomes a site and a knowledge source for
+            <b class="hero-word">people</b></span
+          ></span
+        >
+      </h1>
+    </header>
+
+    <section class="trace" aria-label="From a file to a cited answer">
+      <div class="trace-sticky">
+        <ol class="trace-steps">
+          <li><span>01</span> File</li>
+          <li><span>02</span> Page</li>
+          <li><span>03</span> Chunk</li>
+          <li><span>04</span> Index</li>
+          <li><span>05</span> Answer</li>
+        </ol>
+        <div class="trace-window">
+          <div class="trace-phrases">
+            <p>The file path becomes the page.</p>
+            <p>Headings keep code and tables whole.</p>
+            <p>Each piece remembers its lines.</p>
+            <p>The index sits beside the site.</p>
+            <p>An answer comes back with its source.</p>
+          </div>
+        </div>
+        <div class="trace-rail" aria-hidden="true">
+          <span class="trace-fill"></span>
+        </div>
+      </div>
+    </section>
+
+    <main class="sheet">
+      <section class="block" id="product">
+        <div class="intro">
+          <div class="intro-copy">
+            <h2 class="kicker"><b>•</b> The site</h2>
+            <p class="lede">
+              Writing stays in Markdown. The package delivers the page, the
+              route, the theme, and the static publish. The same read of the
+              file prepares the text a model can use.
+            </p>
+          </div>
+          <p class="index-num">(01)</p>
+        </div>
+        <div class="cap-grid">
+          <article class="cap">
+            <small>01</small>
+            <h3>A route from the file path</h3>
+            <p>
+              Home is the main file in the content folder. A guide in a
+              subfolder becomes the matching address. The folder layout is the
+              site layout.
+            </p>
+          </article>
+          <article class="cap">
+            <small>02</small>
+            <h3>A page with its shell</h3>
+            <p>
+              Header, a light and dark theme stored in the browser, and a fade
+              between pages. Someone who prefers less motion does not get the
+              animation.
+            </p>
+          </article>
+          <article class="cap">
+            <small>03</small>
+            <h3>Blocks inside the text</h3>
+            <p>
+              A callout, a warning, a badge, and a card can be marked in the
+              document, or you can register a block of your own. The text stays
+              the source.
+            </p>
+          </article>
+          <article class="cap">
+            <small>04</small>
+            <h3>Data at the top of the file</h3>
+            <p>
+              Title, description, image, badge, and theme sit at the top of the
+              Markdown. The page and the knowledge index read that same header.
+            </p>
+          </article>
+          <article class="cap">
+            <small>05</small>
+            <h3>Reload while you write</h3>
+            <p>
+              The development server watches the files and refreshes the browser
+              when the Markdown changes. The local address uses port 4554.
+            </p>
+          </article>
+          <article class="cap">
+            <small>06</small>
+            <h3>A static site to publish</h3>
+            <p>
+              The build writes the output folder with media named by a hash. A
+              favicon and a share image ship with the project and can be
+              replaced.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="benefits">
+        <div class="block">
+          <div class="intro">
+            <div class="intro-copy">
+              <h2 class="kicker"><b>•</b> What you get</h2>
+              <p class="lede">
+                The same material becomes an index that searches, cites,
+                exports, and measures retrieval. A model key stays optional.
+              </p>
+            </div>
+            <p class="index-num">(02)</p>
+          </div>
+        </div>
+        <div class="services-pin">
+          <div class="services-sticky">
+            <div class="services-track">
+              <article class="service-card">
+                <div>
+                  <small>(01)</small>
+                  <h3>Stable text for a model</h3>
+                </div>
+                <p>
+                  The Markdown comes out predictable. A code fence stays closed,
+                  and a block in the document becomes a named passage. A model
+                  reads that text, not the page HTML.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(02)</small>
+                  <h3>A cut that follows the headings</h3>
+                </div>
+                <p>
+                  The document breaks on headings. Code, a table, a list, and a
+                  block stay whole. Each piece keeps the heading path and the
+                  line range it came from. A long section continues at the next
+                  paragraph, up to 2000 characters.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(03)</small>
+                  <h3>A file record, offline</h3>
+                </div>
+                <p>
+                  Each file yields a title, the first paragraph, the headings,
+                  the route folder, and tags split on commas. Topics come from
+                  the headings. None of this asks a provider.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(04)</small>
+                  <h3>An index beside the site</h3>
+                </div>
+                <p>
+                  Publishing writes only the site folder. The knowledge folder
+                  sits next to it and is left untouched at that step. Knowledge
+                  commands load from their own entry. The index file lands
+                  there, or in the folder you set.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(05)</small>
+                  <h3>A summary of the document</h3>
+                </div>
+                <p>
+                  Without a provider, the summary is the first paragraph. With a
+                  provider in the config, the summary streams as it is written.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(06)</small>
+                  <h3>A summary of each section</h3>
+                </div>
+                <p>
+                  The index stores the first paragraph under each heading.
+                  Section summaries print one paragraph per heading. With a
+                  provider, that paragraph is generated. The copy stored in the
+                  index stays the first paragraph.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(07)</small>
+                  <h3>Outputs for integration</h3>
+                </div>
+                <p>
+                  One command writes retrieval lines, a text for model tools, a
+                  package for an agent, the normalized Markdown, or the
+                  summaries. A retrieval line carries the file, the route, the
+                  heading, the text, the lines, and the vector when the piece
+                  has one.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(08)</small>
+                  <h3>Search by words</h3>
+                </div>
+                <p>
+                  A question ranks pieces by their text, with a score and up to
+                  three highlighted excerpts. You can cap the count, set a
+                  minimum score, limit the route, or match a file pattern.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(09)</small>
+                  <h3>Vectors while indexing</h3>
+                </div>
+                <p>
+                  OpenAI, Gemini, and Ollama fill vectors in batches of 64. The
+                  embedding model is fixed for OpenAI and Gemini. Ollama uses
+                  the same model it uses to complete. Anthropic does not produce
+                  a vector, so that field stays empty.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(10)</small>
+                  <h3>Search by meaning</h3>
+                </div>
+                <p>
+                  When the index holds a vector and the provider can embed the
+                  question, ranking mixes words and similarity at equal weight.
+                  Otherwise the ranking stays on the words.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(11)</small>
+                  <h3>An answer that names its source</h3>
+                </div>
+                <p>
+                  Without a provider, a question returns the file, the section
+                  heading, and the lines. With a provider, the generated answer
+                  may cite only pieces already in the index.
+                </p>
+              </article>
+              <article class="service-card">
+                <div>
+                  <small>(12)</small>
+                  <h3>A measure of retrieval</h3>
+                </div>
+                <p>
+                  A file of questions, with the files and headings that should
+                  return, yields a hit rate and the average rank of the right
+                  result. The wording of a generated answer is not part of that
+                  score. The report is written next to the index.
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="light-sheet">
+      <section class="approach" id="flow">
+        <div class="block">
+          <div class="intro">
+            <div class="intro-copy">
+              <h2 class="kicker"><b>•</b> How it runs</h2>
+              <p class="lede">
+                Three moments, in the order someone uses them. Create the site,
+                publish it, then open the knowledge index.
+              </p>
+            </div>
+            <p class="index-num">(03)</p>
+          </div>
+        </div>
+        <div class="process">
+          <article class="process-card">
+            <div>
+              <h3><span>Step 01</span> Create and watch</h3>
+              <p>
+                Init creates the project folder, the config, and the first page.
+                Install and start the server to open the site locally. Saving
+                the Markdown reloads the page.
+              </p>
+            </div>
+            <pre class="commands">
+npx manodx init my-site
+cd my-site
+npm install
+npm run dev</pre
+            >
+          </article>
+          <article class="process-card">
+            <div>
+              <h3><span>Step 02</span> Publish the site</h3>
+              <p>
+                The build writes the static site. Preview serves that folder.
+                The knowledge folder is left as it is. A new page is a new file
+                in the content folder.
+              </p>
+            </div>
+            <pre class="commands">
+npm run build
+npm run preview
+
+app/main.md          /
+app/about.md         /about
+app/docs/guide.md    /docs/guide</pre
+            >
+          </article>
+          <article class="process-card">
+            <div>
+              <h3><span>Step 03</span> Open the knowledge</h3>
+              <p>
+                Indexing reads the config in the current directory and writes
+                the pieces. Asking, exporting, and evaluating use that index. A
+                model key is used only when the config names a provider.
+              </p>
+            </div>
+            <pre class="commands">
+manodx ai index
+manodx ai query "how does the session work?"
+manodx ai export --format rag
+manodx ai eval ./questions.json</pre
+            >
+          </article>
+        </div>
+      </section>
+
+      <section class="about" id="use">
+        <div class="intro">
+          <div class="intro-copy">
+            <p class="lede">
+              The same file serves someone reading the site and someone who
+              needs a passage with its origin. The destination changes. The
+              source does not.
+            </p>
+          </div>
+          <p class="index-num">(04)</p>
+        </div>
+        <div class="about-list">
+          <p class="about-label"><span>•</span> Who it is for</p>
+          <article class="about-row">
+            <p class="about-index">(01)</p>
+            <div class="about-copy">
+              <h3>People who document</h3>
+              <p>
+                A folder of Markdown becomes the published site and the material
+                search walks. There is no second draft written only for the
+                model.
+              </p>
+            </div>
+          </article>
+          <article class="about-row">
+            <p class="about-index">(02)</p>
+            <div class="about-copy">
+              <h3>People who connect an agent</h3>
+              <p>
+                Export hands over pieces with file, route, heading, and lines, a
+                text for model tools, and a package meant for an agent.
+              </p>
+            </div>
+          </article>
+          <article class="about-row">
+            <p class="about-index">(03)</p>
+            <div class="about-copy">
+              <h3>People who measure search</h3>
+              <p>
+                You can name the files and headings that should come back, then
+                read the hit rate and the average rank. That scores retrieval,
+                not the generated text.
+              </p>
+            </div>
+          </article>
+          <article class="about-row">
+            <p class="about-index">(04)</p>
+            <div class="about-copy">
+              <h3>People who want the least on</h3>
+              <p>
+                Indexing, a summary from the first paragraph, export, word
+                search, and evaluation all finish with no network. A model is an
+                optional layer on top.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p class="rotator">
+          In practice, markdown becomes <b>a static site</b>
+        </p>
+      </section>
+
+      <footer class="footer">
+        <div class="footer-top">
+          <div>
+            <h2 class="footer-title">
+              The next step is a folder and a Markdown file.
+            </h2>
+          </div>
+          <button class="footer-contact" type="button" data-start>
+            <span></span>Start
+          </button>
+        </div>
+        <div class="footer-mid">
+          <p class="footer-word">manodx</p>
+          <div class="footer-col">
+            <a
+              href="https://manodx.whosramoss.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Site</a
+            >
+            <a
+              href="https://github.com/whosramoss/manodx/blob/main/docs/API.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Docs</a
+            >
+          </div>
+          <div class="footer-col">
+            <a
+              href="https://github.com/whosramoss/manodx"
+              target="_blank"
+              rel="noopener noreferrer"
+              >GitHub</a
+            >
+            <a
+              href="https://www.npmjs.com/package/manodx"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Npm</a
+            >
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>© <span class="year">2026</span> manodx.</p>
+        </div>
+      </footer>
+    </div>
+
+    <div class="drawer" aria-hidden="true">
+      <div class="drawer-overlay"></div>
+      <aside class="drawer-panel" role="dialog" aria-labelledby="start-title">
+        <div class="drawer-head">
+          <h2 id="start-title">
+            From an empty folder to an index, on the same files.
+          </h2>
+          <button class="drawer-close" type="button" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="100%" height="100%">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="9" y1="15" x2="15" y2="9"></line>
+              <line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+          </button>
+        </div>
+        <p>
+          The site starts from one Markdown file. The knowledge index is a later
+          step, written beside the published folder.
+        </p>
+        <pre class="commands">
+npx manodx init my-site
+cd my-site
+npm install
+npm run dev</pre
+        >
+        <p>
+          Once the content exists, indexing, asking, and exporting use that
+          Markdown. Without a provider, the answer lists the origin. With a
+          provider in the config, it can be generated and still cites only what
+          is in the index.
+        </p>
+        <pre class="commands">
+manodx ai index
+manodx ai query "how does the session work?"
+manodx ai export --format rag</pre
+        >
+      </aside>
+    </div>
+
+    <script src="assets/index.js"></script>
+  </body>
+</html>
