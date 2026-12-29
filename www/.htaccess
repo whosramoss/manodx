@@ -1,0 +1,21 @@
+AddType text/markdown .md
+AddType text/plain .txt
+AddType application/json .json
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  RewriteRule ^mcp/?$ mcp.php [L]
+
+  RewriteCond %{HTTP_ACCEPT} text/markdown [NC]
+  RewriteCond %{REQUEST_URI} ^/?$
+  RewriteCond %{DOCUMENT_ROOT}/index.md -f
+  RewriteRule ^$ /index.md [L,E=IS_MARKDOWN:1]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header set Content-Type "text/markdown; charset=utf-8" env=IS_MARKDOWN
+  Header append Vary "Accept"
+  Header set Link "</llms.txt>; rel=\"describedby\", </index.md>; rel=\"alternate\"; type=\"text/markdown\", </.well-known/mcp/server-card.json>; rel=\"mcp-server-card\""
+</IfModule>
