@@ -1,0 +1,20 @@
+# manodx
+
+> manodx publishes Markdown as a static site and turns the same material into an index for search, cited answers, export, and retrieval measurement.
+
+manodx is a Node.js package by Gabriel Ramos. Writing stays in Markdown. The same files become the published site and the knowledge an agent can search.
+
+## Pages
+
+- [Home](https://manodx.whosramoss.com/): Product overview, site features, knowledge index, and how to start.
+- [About](https://manodx.whosramoss.com/about.md): What manodx is and who publishes it.
+- [Contact](https://manodx.whosramoss.com/contact.md): GitHub issues and project profiles.
+- [Terms](https://manodx.whosramoss.com/terms.md): MIT license and use of the site.
+- [Markdown home](https://manodx.whosramoss.com/index.md): Markdown version of the homepage.
+- [Docs](https://github.com/whosramoss/manodx/blob/main/docs/API.md): Package API.
+- [GitHub](https://github.com/whosramoss/manodx): Source.
+- [Npm](https://www.npmjs.com/package/manodx): Package.
+
+## Optional
+
+- [MCP server card](https://manodx.whosramoss.com/.well-known/mcp/server-card.json): Discovery document for the read-only MCP endpoint.
