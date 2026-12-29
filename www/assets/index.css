@@ -913,6 +913,12 @@ pre {
   margin: 0;
 }
 
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.1rem;
+}
+
 .footer a:hover,
 .footer-contact:hover {
   opacity: 0.72;
@@ -1000,6 +1006,10 @@ pre {
   .footer-top,
   .footer-mid {
     grid-template-columns: 1fr;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
   }
 
   .drawer-panel {
